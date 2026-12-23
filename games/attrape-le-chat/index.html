@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+</head><body>
+<title>Attrape le Chat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;600&display=swap">
+<style>
+/* Mise en page : un canvas plein écran, barre en haut, panneaux au milieu */
+:root{
+  --bg:#141a2e; --bg-deep:#0b0f1d; --fg:#f4f0e6; --muted:#9097b5; --accent:#ffb347; --panel:#1d2440;
+  --display:'Bungee', Impact, 'Arial Black', sans-serif;
+  --body:'Outfit', system-ui, -apple-system, sans-serif;
+  color-scheme:dark;
+}
+html,body{background:var(--bg);color:var(--fg);margin:0;overflow:hidden;font-family:var(--body);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#wrap{position:fixed;inset:0;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+.hud{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);height:44px;pointer-events:none;
+  display:flex;align-items:center;gap:18px;white-space:nowrap}
+#score{font-family:var(--display);font-size:28px;line-height:1;font-variant-numeric:tabular-nums}
+.lbl{font-size:12px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase}
+.sndbtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:calc(env(safe-area-inset-right,0px) + 12px)}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;padding-inline:16px;background:rgba(11,15,29,.62)}
+.overlay[hidden]{display:none}
+.panel{background:var(--panel);border:2px solid var(--accent);border-radius:6px;padding:28px 24px;max-width:340px;width:100%;text-align:center;
+  display:flex;flex-direction:column;gap:14px;box-shadow:8px 8px 0 var(--bg-deep)}
+.panel h1{font-family:var(--display);font-weight:400;font-size:30px;line-height:1.05;margin:0;text-wrap:balance}
+.panel p{margin:0;color:var(--muted);font-size:16px;line-height:1.45}
+.ver{font-size:12px;color:var(--muted);letter-spacing:.08em}
+.big{font-family:var(--display);font-size:56px;line-height:1;color:var(--accent)}
+button{font-family:var(--display);font-size:20px;color:var(--bg-deep);background:var(--accent);border:0;border-radius:4px;
+  padding:14px 18px;cursor:pointer;box-shadow:0 5px 0 #b86e14}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 #b86e14}
+button:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+.home{position:absolute;z-index:5;top:calc(env(safe-area-inset-top,0px) + 12px);left:calc(env(safe-area-inset-left,0px) + 12px);
+  width:40px;height:40px;display:grid;place-items:center;border-radius:4px;background:rgba(29,36,64,.7);color:var(--fg);text-decoration:none;font-size:20px}
+.home:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+/* gabarit invisible : même place que la barre du haut dans Invasion Alien, pour que le plateau ait la même taille */
+#maat{position:absolute;left:0;top:calc(env(safe-area-inset-top,0px) + 12px);height:44px;width:1px;visibility:hidden;pointer-events:none}
+</style>
+
+<div id="wrap">
+  <a class="home" href="../../" aria-label="Retour à tous les jeux">&larr;</a>
+  <button class="sndbtn" aria-label="Activer ou couper le son"></button>
+  <div id="maat"></div>
+  <canvas id="c"></canvas>
+  <div class="hud">
+    <div id="score">0</div>
+    <div class="lbl">coups</div>
+    <div class="lbl" id="best">Record &ndash;</div>
+  </div>
+
+  <div class="overlay" id="start">
+    <div class="panel">
+      <h1>Attrape le Chat</h1>
+      <p>Le chat veut s'échapper du plateau. Touche un rond pour le bloquer ; ensuite le chat fait un pas. Encercle complètement le chat avant qu'il n'atteigne le bord, en un minimum de coups.</p>
+      <button id="go">Jouer</button>
+      <div class="ver">Version <span id="ver"></span></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="over" hidden>
+    <div class="panel">
+      <h1 id="overtitle">Attrapé !</h1>
+      <div class="big" id="final">0</div>
+      <p id="overmsg">coups</p>
+      <button id="again">Rejouer</button>
+    </div>
+  </div>
+</div>
+
+<script src="../../version.js?v=1.0"></script>
+<script>
+/*
+  D'après l'idée d'un ancien jeu Flash : mêmes règles et même chat malin, nouveaux dessins.
+  Grille de 15×15 cases hexagonales ; le plateau est la partie centrale de 11×11, le bord autour est « dehors ».
+  Une ligne sur deux est décalée d'un demi-pas, pour que chaque case ait six voisines.
+*/
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+try{$('ver').textContent=SITE_VERSION}catch(e){}
+const DISPLAY="'Bungee', Impact, 'Arial Black', sans-serif";
+
+const N=15, MID=7, CW=32, CH=25, R=13.5;     // grille, écart entre les cases et rayon d'un rond
+const BUITEN=0, VRIJ=1, DICHT=2;
+// voisines : 0 droite, 1 en bas à droite, 2 en bas à gauche, 3 gauche, 4 en haut à gauche, 5 en haut à droite
+const AX0=[1,0,-1,-1,-1,0], AX1=[1,1,0,-1,0,1], AY=[0,1,1,0,-1,-1];
+const buur=(x,y,k)=>[x+(y%2?AX1:AX0)[k],y+AY[k]];
+
+let W,H,dpr,S=1,F={x:0,y:0,w:0,h:0};
+let state='start',cel=[],cat={x:MID,y:MID},moves=0,busy=false,hover=null,clock=0;
+let anim=null,pops=[],result='';
+
+let best=0; try{best=+localStorage.getItem('kat-best')||0}catch(e){}
+function showBest(){$('best').textContent='Record '+(best>0?best:'–');}
+showBest();
+
+/* ---------- plateau : même cadre qu'Invasion Alien ---------- */
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,3);W=innerWidth;H=innerHeight;
+  cv.width=W*dpr;cv.height=H*dpr;
+  const top=$('maat').getBoundingClientRect().bottom+10,bottom=12,avH=H-top-bottom;
+  S=Math.min((W-16)/400,avH/600);
+  F.w=400*S;F.h=600*S;F.x=(W-F.w)/2;F.y=top+(avH-F.h)/2;
+}
+addEventListener('resize',resize);
+// centre d'une case en unités du plateau (400×600)
+const cx=(x,y)=>200+(x-MID)*CW+(y%2?CW/4:-CW/4);
+const cy=y=>330+(y-MID)*CH;
+
+/* ---------- nouvelle partie, comme l'original ---------- */
+function newGame(){
+  cel=[];
+  for(let y=0;y<N;y++){cel[y]=[];for(let x=0;x<N;x++)cel[y][x]={stat:BUITEN,win:false,po:-1};}
+  for(let y=2;y<N-2;y++)for(let x=2;x<N-2;x++)cel[y][x].stat=VRIJ;
+  cat={x:MID,y:MID,dir:0,px:cx(MID,MID),py:cy(MID),out:false,alpha:1};
+  // essayer vingt fois de bloquer une case au hasard (ni le chat, ni dehors)
+  for(let i=0;i<20;i++){
+    const rx=Math.floor(Math.random()*N),ry=Math.floor(Math.random()*N);
+    if((rx!==cat.x||ry!==cat.y)&&cel[ry][rx].stat===VRIJ)cel[ry][rx].stat=DICHT;
+  }
+  // cases du bord : de là, le chat sort en un pas
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+    if(cel[y][x].stat===BUITEN)continue;
+    for(let k=0;k<6;k++){const[nx,ny]=buur(x,y,k);if(cel[ny][nx].stat===BUITEN)cel[y][x].win=true;}
+  }
+  moves=0;$('score').textContent=0;busy=false;anim=null;pops=[];result='';
+}
+
+/* ---------- le chat réfléchit ---------- */
+const at=(x,y)=>cel[y]&&cel[y][x];
+function goOut(){                      // est-il au bord ? Alors dehors tout de suite
+  for(let k=0;k<6;k++){const[nx,ny]=buur(cat.x,cat.y,k);if(at(nx,ny).stat===BUITEN)return[nx,ny,k];}
+  return null;
+}
+function gotoWin(){                    // une case du bord à côté ? On y va
+  for(let k=0;k<6;k++){const[nx,ny]=buur(cat.x,cat.y,k);const c=at(nx,ny);if(c.stat===VRIJ&&c.win)return[nx,ny,k];}
+  return null;
+}
+function nearest(){                    // chemin le plus court vers le bord ; à égalité, il en choisit un au hasard
+  for(const row of cel)for(const c of row)c.po=-1;
+  cel[cat.y][cat.x].po=0;
+  let front=[[cat.x,cat.y]],po=1,bestPo=999;
+  while(front.length&&po<200){
+    const next=[];
+    for(const[x,y]of front)for(let k=0;k<6;k++){
+      const[nx,ny]=buur(x,y,k),c=at(nx,ny);
+      if(c.stat!==VRIJ||c.po>=0)continue;
+      c.po=po;next.push([nx,ny]);
+      if(c.win&&po<bestPo)bestPo=po;
+    }
+    front=next;po++;
+  }
+  if(bestPo===999)return null;
+  const goals=[];
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(cel[y][x].po===bestPo&&cel[y][x].win)goals.push([x,y]);
+  let[x,y]=goals[Math.floor(Math.random()*goals.length)];
+  // revenir vers le chat, chaque fois par une case au hasard un pas plus proche
+  while(cel[y][x].po>1){
+    const opt=[];
+    for(let k=0;k<6;k++){const[nx,ny]=buur(x,y,k),c=at(nx,ny);if(c.stat===VRIJ&&c.po===cel[y][x].po-1)opt.push([nx,ny]);}
+    [x,y]=opt[Math.floor(Math.random()*opt.length)];
+  }
+  for(let k=0;k<6;k++){const[nx,ny]=buur(cat.x,cat.y,k);if(nx===x&&ny===y)return[x,y,k];}
+  return null;
+}
+function randMove(){                   // encerclé mais encore de la place : se promener un peu
+  const opt=[];
+  for(let k=0;k<6;k++){const[nx,ny]=buur(cat.x,cat.y,k);if(at(nx,ny).stat===VRIJ)opt.push([nx,ny,k]);}
+  return opt.length?opt[Math.floor(Math.random()*opt.length)]:null;
+}
+
+/* ---------- un coup ---------- */
+function cellAt(px,py){
+  // case libre la plus proche sous le doigt
+  const fx=(px-F.x)/S,fy=(py-F.y)/S;let bestC=null,bd=(R+4)*(R+4);
+  for(let y=2;y<N-2;y++)for(let x=2;x<N-2;x++){
+    const dx=cx(x,y)-fx,dy=cy(y)-fy,d=dx*dx+dy*dy;
+    if(d<bd){bd=d;bestC=[x,y];}
+  }
+  return bestC;
+}
+function play(x,y){
+  if(state!=='play'||busy)return;
+  const c=cel[y][x];
+  if(c.stat!==VRIJ||(x===cat.x&&y===cat.y))return;
+  c.stat=DICHT;c.pop=1;moves++;$('score').textContent=moves;
+  beep(520,0.06,'triangle',0.1);
+  busy=true;
+  setTimeout(catTurn,220);
+}
+function catTurn(){
+  const m=goOut()||gotoWin()||nearest()||randMove();
+  if(!m){win();return;}
+  const[nx,ny,k]=m;
+  anim={fx:cx(cat.x,cat.y),fy:cy(cat.y),tx:cx(nx,ny),ty:cy(ny),t:0};
+  cat.x=nx;cat.y=ny;cat.dir=k;
+  beep(cel[ny][nx].stat===BUITEN?300:240,0.07,'sine',0.06);
+}
+function afterHop(){
+  if(cel[cat.y][cat.x].stat===BUITEN){lose();return;}
+  busy=false;
+}
+function win(){
+  state='done';result='win';
+  const rec=best===0||moves<best;
+  if(rec){best=moves;try{localStorage.setItem('kat-best',best)}catch(e){}}
+  showBest();
+  [523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,0.16,'triangle',0.1),i*110));
+  setTimeout(()=>{
+    $('overtitle').textContent='Attrapé !';
+    $('final').textContent=moves;
+    $('overmsg').textContent=(moves===1?'coup':'coups')+(rec?' · nouveau record !':'');
+    $('over').hidden=false;$('again').focus();
+  },1300);
+}
+function lose(){
+  state='done';result='lose';
+  // le chat court encore quelques cases et disparaît
+  const[dx,dy]=[[1,0.5,-0.5,-1,-0.5,0.5][cat.dir],[0,1,1,0,-1,-1][cat.dir]];
+  cat.run={vx:dx*CW*5,vy:dy*CH*5};
+  [392,330,262].forEach((f,i)=>setTimeout(()=>beep(f,0.2,'sawtooth',0.05),i*160));
+  setTimeout(()=>{
+    $('overtitle').textContent='Échappé !';
+    $('final').textContent=moves;
+    $('overmsg').textContent='coups · le chat est parti';
+    $('over').hidden=false;$('again').focus();
+  },1300);
+}
+function start(){
+  $('start').hidden=true;$('over').hidden=true;
+  newGame();state='play';
+}
+$('go').addEventListener('click',start);
+$('again').addEventListener('click',start);
+
+/* ---------- commandes ---------- */
+const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];};
+$('wrap').addEventListener('pointerdown',e=>{
+  if(state!=='play'||e.target.closest('.overlay,.home,.sndbtn'))return;
+  e.preventDefault();
+  const c=cellAt(...pos(e));if(c)play(c[0],c[1]);
+});
+addEventListener('pointermove',e=>{hover=e.pointerType==='mouse'?cellAt(...pos(e)):null;});
+
+/* ---------- son : bips, ne démarre qu'après le premier toucher ---------- */
+let ac=null;
+function beep(f,d=0.09,type='triangle',v=0.12){
+  if(window.SITE_SOUND&&!SITE_SOUND.on)return;   // son coupé
+  try{ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;
+    g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+d);
+    o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}
+}
+
+/* ---------- dessin ---------- */
+function drawBoard(dt){
+  for(let y=2;y<N-2;y++)for(let x=2;x<N-2;x++){
+    const c=cel[y][x],px=cx(x,y),py=cy(y);
+    if(c.pop)c.pop=Math.max(0,c.pop-dt*4);
+    const r=R*(1+(c.pop||0)*0.25);
+    if(c.stat===DICHT){
+      ctx.fillStyle='#b86e14';ctx.beginPath();ctx.arc(px,py+2.5,r,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#ffb347';ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.25)';ctx.beginPath();ctx.arc(px-4,py-4,r*0.35,0,Math.PI*2);ctx.fill();
+    }else{
+      const hov=hover&&hover[0]===x&&hover[1]===y&&state==='play'&&!busy&&!(x===cat.x&&y===cat.y);
+      ctx.fillStyle='#0b0f1d';ctx.beginPath();ctx.arc(px,py+2,r,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle=hov?'#4a5590':(c.win?'#2a3358':'#2f3860');ctx.beginPath();ctx.arc(px,py,r,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='rgba(255,255,255,.05)';ctx.beginPath();ctx.arc(px-3,py-3,r*0.55,0,Math.PI*2);ctx.fill();
+    }
+  }
+}
+function drawCat(dt){
+  let x=cat.px,y=cat.py,hop=0;
+  if(anim){
+    anim.t=Math.min(1,anim.t+dt/0.22);
+    const e=anim.t<0.5?2*anim.t*anim.t:1-Math.pow(-2*anim.t+2,2)/2;
+    x=anim.fx+(anim.tx-anim.fx)*e;y=anim.fy+(anim.ty-anim.fy)*e;hop=Math.sin(anim.t*Math.PI)*10;
+    cat.px=x;cat.py=y;
+    if(anim.t>=1){anim=null;afterHop();}
+  }else if(cat.run){
+    cat.px+=cat.run.vx*dt;cat.py+=cat.run.vy*dt;x=cat.px;y=cat.py;hop=Math.abs(Math.sin(clock*14))*6;
+    cat.alpha=Math.max(0,cat.alpha-dt*0.9);
+  }
+  const trapped=result==='win';
+  const face=[1,1,-1,-1,-1,1][cat.dir];               // regarde à gauche ou à droite
+  ctx.save();ctx.globalAlpha=cat.alpha;ctx.translate(x,y-6-hop);
+  // ombre
+  ctx.fillStyle='rgba(0,0,0,.35)';ctx.beginPath();ctx.ellipse(0,12+hop,13,4,0,0,Math.PI*2);ctx.fill();
+  // légère lueur, pour que le chat noir ressorte sur le plateau sombre
+  const glow=ctx.createRadialGradient(0,-2,4,0,-2,24);
+  glow.addColorStop(0,'rgba(244,240,230,.28)');glow.addColorStop(1,'rgba(244,240,230,0)');
+  ctx.fillStyle=glow;ctx.beginPath();ctx.arc(0,-2,24,0,Math.PI*2);ctx.fill();
+  ctx.scale(face,1);
+  ctx.fillStyle='#14121a';
+  // queue
+  ctx.strokeStyle='#14121a';ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();
+  ctx.moveTo(-9,6);ctx.quadraticCurveTo(-20,2,-16+Math.sin(clock*3)*3,-10);ctx.stroke();ctx.lineCap='butt';
+  // corps et tête
+  const sil=new Path2D();
+  sil.ellipse(0,4,11,9,0,0,Math.PI*2);
+  sil.moveTo(12.5,-8);sil.arc(4,-8,8.5,0,Math.PI*2);
+  // oreilles
+  sil.moveTo(-3,-12);sil.lineTo(-2,-21);sil.lineTo(4,-15);sil.closePath();
+  sil.moveTo(6,-15);sil.lineTo(11,-20);sil.lineTo(12,-10);sil.closePath();
+  ctx.strokeStyle='#6b76b0';ctx.lineWidth=2.5;ctx.lineJoin='round';ctx.stroke(sil);
+  ctx.fill(sil);
+  // yeux : ouverts, ou fermés quand il est attrapé
+  if(trapped){
+    ctx.strokeStyle='#ffd27a';ctx.lineWidth=1.5;ctx.beginPath();
+    ctx.moveTo(0,-8);ctx.lineTo(4,-7);ctx.moveTo(7,-7);ctx.lineTo(11,-8);ctx.stroke();
+  }else{
+    const blink=Math.sin(clock*0.9)>0.97;
+    ctx.fillStyle='#ffd27a';
+    if(blink){ctx.fillRect(0,-9,4,1.5);ctx.fillRect(7,-9,4,1.5);}
+    else{ctx.beginPath();ctx.ellipse(2,-9,2.2,2.8,0,0,Math.PI*2);ctx.ellipse(9,-9,2.2,2.8,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#14121a';ctx.fillRect(2.3,-11,1,4);ctx.fillRect(9.3,-11,1,4);}
+  }
+  ctx.fillStyle='#ff8fa3';ctx.beginPath();ctx.arc(6,-5,1.2,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+}
+function drawText(){
+  ctx.textAlign='center';
+  let t='Encercle le chat',sub='Touche un rond pour le bloquer';
+  if(state==='done'&&result==='win'){t='Attrapé !';sub=moves+' coups';}
+  else if(state==='done'&&result==='lose'){t='Échappé !';sub='Essaie encore';}
+  else if(busy)sub='Le chat réfléchit…';
+  ctx.font=`26px ${DISPLAY}`;ctx.fillStyle=result==='win'?'#7bd88f':result==='lose'?'#ff5a4e':'#f4f0e6';ctx.fillText(t,200,100);
+  ctx.font=`600 15px 'Outfit', system-ui, sans-serif`;ctx.fillStyle='#9097b5';ctx.fillText(sub,200,126);
+}
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min((now-last)/1000,0.05);last=now;clock+=dt;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#141a2e';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#0b0f1d';ctx.fillRect(F.x,F.y,F.w,F.h);
+  ctx.strokeStyle='#2f3860';ctx.lineWidth=2;ctx.strokeRect(F.x-1,F.y-1,F.w+2,F.h+2);
+  ctx.save();ctx.beginPath();ctx.rect(F.x,F.y,F.w,F.h);ctx.clip();
+  ctx.setTransform(dpr*S,0,0,dpr*S,dpr*F.x,dpr*F.y);
+  drawText();drawBoard(dt);drawCat(dt);
+  ctx.restore();
+  requestAnimationFrame(frame);
+}
+
+resize();newGame();
+requestAnimationFrame(frame);
+</script>
+
+</body></html>

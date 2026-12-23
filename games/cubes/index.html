@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+</head><body>
+<title>Cubes</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;600&display=swap">
+<style>
+/* Mise en page : un canvas plein écran, barre en haut, panneaux au milieu */
+:root{
+  --bg:#141a2e; --bg-deep:#0b0f1d; --fg:#f4f0e6; --muted:#9097b5; --accent:#ffb347; --panel:#1d2440;
+  --display:'Bungee', Impact, 'Arial Black', sans-serif;
+  --body:'Outfit', system-ui, -apple-system, sans-serif;
+  color-scheme:dark;
+}
+html,body{background:var(--bg);color:var(--fg);margin:0;overflow:hidden;font-family:var(--body);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#wrap{position:fixed;inset:0;touch-action:none}
+canvas{display:block;width:100%;height:100%}
+.hud{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);left:50%;transform:translateX(-50%);height:44px;pointer-events:none;
+  display:flex;align-items:center;gap:14px;white-space:nowrap}
+#score{font-family:var(--display);font-size:28px;line-height:1;font-variant-numeric:tabular-nums}
+.lbl{font-size:12px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase}
+.sndbtn{position:absolute;top:calc(env(safe-area-inset-top,0px) + 12px);right:calc(env(safe-area-inset-right,0px) + 12px)}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;padding-inline:16px;background:rgba(11,15,29,.62)}
+.overlay[hidden]{display:none}
+.panel{background:var(--panel);border:2px solid var(--accent);border-radius:6px;padding:28px 24px;max-width:340px;width:100%;text-align:center;
+  display:flex;flex-direction:column;gap:14px;box-shadow:8px 8px 0 var(--bg-deep)}
+.panel h1{font-family:var(--display);font-weight:400;font-size:30px;line-height:1.05;margin:0;text-wrap:balance}
+.panel p{margin:0;color:var(--muted);font-size:16px;line-height:1.45}
+.ver{font-size:12px;color:var(--muted);letter-spacing:.08em}
+.big{font-family:var(--display);font-size:56px;line-height:1;color:var(--accent)}
+.panel > button{font-family:var(--display);font-size:20px;color:var(--bg-deep);background:var(--accent);border:0;border-radius:4px;
+  padding:14px 18px;cursor:pointer;box-shadow:0 5px 0 #b86e14}
+.panel > button:active{transform:translateY(4px);box-shadow:0 1px 0 #b86e14}
+button:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+.levels{display:flex;gap:6px}
+.levels button{flex:1;font-family:var(--display);font-size:13px;padding:10px 2px;color:var(--fg);background:transparent;border:2px solid #2f3860;border-radius:4px;cursor:pointer}
+.levels button[aria-pressed="true"]{color:var(--bg-deep);background:var(--accent);border-color:var(--accent)}
+.home{position:absolute;z-index:5;top:calc(env(safe-area-inset-top,0px) + 12px);left:calc(env(safe-area-inset-left,0px) + 12px);
+  width:40px;height:40px;display:grid;place-items:center;border-radius:4px;background:rgba(29,36,64,.7);color:var(--fg);text-decoration:none;font-size:20px}
+.home:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+/* gabarit invisible : même place que la barre du haut dans Invasion Alien, pour que le plateau ait la même taille */
+#maat{position:absolute;left:0;top:calc(env(safe-area-inset-top,0px) + 12px);height:44px;width:1px;visibility:hidden;pointer-events:none}
+</style>
+
+<div id="wrap">
+  <a class="home" href="../../" aria-label="Retour à tous les jeux">&larr;</a>
+  <button class="sndbtn" aria-label="Activer ou couper le son"></button>
+  <div id="maat"></div>
+  <canvas id="c"></canvas>
+  <div class="hud">
+    <div id="score">0</div>
+    <div class="lbl">points</div>
+    <div class="lbl" id="best">Record &ndash;</div>
+  </div>
+
+  <div class="overlay" id="start">
+    <div class="panel">
+      <h1>Cubes</h1>
+      <p>Touche un groupe d'au moins deux cubes de la même couleur pour le retirer. Ceux du dessus tombent, et les colonnes vides se décalent vers la gauche. Plus le groupe est grand, plus tu gagnes de points. Si tu retires tout, tu reçois 1000 points en plus.</p>
+      <div class="levels" role="group" aria-label="Difficulté">
+        <button data-level="makkelijk">Facile</button>
+        <button data-level="normaal">Normal</button>
+        <button data-level="moeilijk">Difficile</button>
+      </div>
+      <button id="go">Jouer</button>
+      <div class="ver">Version <span id="ver"></span></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="over" hidden>
+    <div class="panel">
+      <h1 id="overtitle">Plus aucun coup possible</h1>
+      <div class="big" id="final">0</div>
+      <p id="overmsg">points</p>
+      <button id="again">Rejouer</button>
+    </div>
+  </div>
+</div>
+
+<script src="../../version.js?v=1.0"></script>
+<script>
+/*
+  D'après l'idée d'un ancien jeu Flash : mêmes règles (11×11 cubes, retirer des groupes, gravité,
+  colonnes vides vers la gauche), avec des points et trois difficultés en plus.
+*/
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+try{$('ver').textContent=SITE_VERSION}catch(e){}
+const DISPLAY="'Bungee', Impact, 'Arial Black', sans-serif";
+
+const N=11, CS=34, BX=(400-N*CS)/2, BY=170;   // grille, taille des cases et coin supérieur gauche du plateau
+const KLEUR=[
+  {a:'#ff6b6b',b:'#a8322f',c:'#ffb3a8'},
+  {a:'#4aa3ff',b:'#1d5a99',c:'#a8d4ff'},
+  {a:'#7bd88f',b:'#2f8a48',c:'#c4f2cf'},
+  {a:'#ffb347',b:'#b86e14',c:'#ffe0a8'},
+  {a:'#b48cff',b:'#6a43b8',c:'#e0d0ff'}];
+const LEVELS={makkelijk:{name:'Facile',kleuren:3},normaal:{name:'Normal',kleuren:4},moeilijk:{name:'Difficile',kleuren:5}};
+const bestKey=l=>'kubus-best-'+l;
+
+let W,H,dpr,S=1,F={x:0,y:0,w:0,h:0};
+let state='start',grid=[],score=0,left=0,busy=0,hover=null,clock=0,parts=[],pops=[];
+let level='normaal'; try{const l=localStorage.getItem('kubus-level');if(LEVELS[l])level=l}catch(e){}
+let best=0;
+
+function readBest(l){try{return +localStorage.getItem(bestKey(l))||0}catch(e){return 0}}
+function showBest(){$('best').textContent='Record '+(best?best:'–');}
+function setLevel(l){
+  level=l;try{localStorage.setItem('kubus-level',l)}catch(e){}
+  best=readBest(l);showBest();
+  document.querySelectorAll('[data-level]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.level===l));
+  if(state!=='play')newGame();
+}
+document.querySelectorAll('[data-level]').forEach(b=>b.addEventListener('click',()=>setLevel(b.dataset.level)));
+
+/* ---------- plateau : même cadre qu'Invasion Alien ---------- */
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,3);W=innerWidth;H=innerHeight;
+  cv.width=W*dpr;cv.height=H*dpr;
+  const top=$('maat').getBoundingClientRect().bottom+10,bottom=12,avH=H-top-bottom;
+  S=Math.min((W-16)/400,avH/600);
+  F.w=400*S;F.h=600*S;F.x=(W-F.w)/2;F.y=top+(avH-F.h)/2;
+}
+addEventListener('resize',resize);
+const px=x=>BX+x*CS, py=y=>BY+y*CS;
+
+/* ---------- plateau : grid[x][y], y=0 en haut ; chaque bloc retient l'endroit où il est dessiné ---------- */
+function newGame(){
+  const k=LEVELS[level].kleuren;grid=[];
+  for(let x=0;x<N;x++){grid[x]=[];for(let y=0;y<N;y++)grid[x][y]={c:Math.floor(Math.random()*k),dx:px(x),dy:py(y)-260-(N-y)*18-x*6};}
+  score=0;left=N*N;busy=0;parts=[];pops=[];
+  $('score').textContent=0;
+}
+const at=(x,y)=>x>=0&&y>=0&&x<N&&y<N?grid[x][y]:null;
+function group(x,y){                   // tous les blocs voisins de la même couleur (haut, bas, gauche, droite)
+  const b=at(x,y);if(!b)return[];
+  const seen=new Set([x+','+y]),out=[[x,y]];
+  for(let i=0;i<out.length;i++){
+    const[cx,cy]=out[i];
+    for(const[nx,ny]of[[cx-1,cy],[cx+1,cy],[cx,cy-1],[cx,cy+1]]){
+      const n=at(nx,ny),key=nx+','+ny;
+      if(n&&n.c===b.c&&!seen.has(key)){seen.add(key);out.push([nx,ny]);}
+    }
+  }
+  return out;
+}
+function movesLeft(){
+  for(let x=0;x<N;x++)for(let y=0;y<N;y++){
+    const b=grid[x][y];if(!b)continue;
+    const r=at(x+1,y),d=at(x,y+1);
+    if((r&&r.c===b.c)||(d&&d.c===b.c))return true;
+  }
+  return false;
+}
+function settle(){
+  // gravité : chaque colonne vers le bas
+  for(let x=0;x<N;x++){
+    const col=grid[x].filter(b=>b);
+    grid[x]=Array(N-col.length).fill(null).concat(col);
+  }
+  // les colonnes vides se décalent vers la gauche
+  const full=grid.filter(col=>col[N-1]);
+  while(full.length<N)full.push(Array(N).fill(null));
+  grid=full;
+}
+
+/* ---------- un coup ---------- */
+function cellAt(sx,sy){
+  const fx=(sx-F.x)/S,fy=(sy-F.y)/S;
+  const x=Math.floor((fx-BX)/CS),y=Math.floor((fy-BY)/CS);
+  return x>=0&&y>=0&&x<N&&y<N?[x,y]:null;
+}
+function play(x,y){
+  if(state!=='play'||busy>0)return;
+  const g=group(x,y);
+  if(g.length<2){if(at(x,y))beep(140,0.07,'square',0.04);return;}
+  const b=grid[x][y],pts=(g.length-1)*(g.length-1);
+  let sx=0,sy=0;
+  for(const[gx,gy]of g){
+    const k=KLEUR[grid[gx][gy].c];
+    for(let i=0;i<5;i++)parts.push({x:px(gx)+CS/2,y:py(gy)+CS/2,vx:(Math.random()-0.5)*220,vy:-Math.random()*200,life:1,c:i%2?k.a:k.c,r:3+Math.random()*3});
+    sx+=px(gx);sy+=py(gy);grid[gx][gy]=null;
+  }
+  score+=pts;left-=g.length;$('score').textContent=score;
+  pops.push({x:sx/g.length+CS/2,y:sy/g.length+CS/2,txt:'+'+pts,life:1.2});
+  beep(300+Math.min(g.length,20)*30,0.12,'triangle',0.1);
+  settle();hover=null;
+  busy=0.35;   // attendre un peu que tout soit tombé
+}
+function checkEnd(){
+  if(movesLeft())return;
+  state='done';
+  const clear=left===0;
+  if(clear){score+=1000;$('score').textContent=score;}
+  const rec=score>best;
+  if(rec){best=score;try{localStorage.setItem(bestKey(level),best)}catch(e){}showBest();}
+  (clear?[523,659,784,1047,1319]:[392,330,262]).forEach((f,i)=>setTimeout(()=>beep(f,0.16,clear?'triangle':'sawtooth',clear?0.1:0.05),i*120));
+  setTimeout(()=>{
+    $('overtitle').textContent=clear?'Tout est parti !':'Plus aucun coup possible';
+    $('final').textContent=score;
+    $('overmsg').textContent=(clear?'points · 1000 de bonus':'points · encore '+left+(left===1?' cube':' cubes'))+(rec&&score>0?' · nouveau record !':'');
+    $('over').hidden=false;$('again').focus();
+  },900);
+}
+function start(){
+  $('start').hidden=true;$('over').hidden=true;
+  newGame();state='play';beep(520,0.08);
+}
+$('go').addEventListener('click',start);
+$('again').addEventListener('click',start);
+
+/* ---------- commandes ---------- */
+const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];};
+$('wrap').addEventListener('pointerdown',e=>{
+  if(state!=='play'||e.target.closest('.overlay,.home,.sndbtn'))return;
+  e.preventDefault();
+  const c=cellAt(...pos(e));if(c)play(c[0],c[1]);
+});
+addEventListener('pointermove',e=>{hover=e.pointerType==='mouse'?cellAt(...pos(e)):null;});
+
+/* ---------- son : bips, ne démarre qu'après le premier toucher ---------- */
+let ac=null;
+function beep(f,d=0.09,type='triangle',v=0.12){
+  if(window.SITE_SOUND&&!SITE_SOUND.on)return;   // son coupé
+  try{ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;
+    g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+d);
+    o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}
+}
+
+/* ---------- dessin ---------- */
+function cube(x,y,k,light){
+  const s=CS-3,r=5;
+  ctx.fillStyle=k.b;rr(x+1.5,y+3.5,s,s-2,r);
+  const g=ctx.createLinearGradient(x,y,x+s,y+s);
+  g.addColorStop(0,light?k.c:k.a);g.addColorStop(1,k.a);
+  ctx.fillStyle=g;rr(x+1.5,y+1.5,s,s-3,r);
+  ctx.fillStyle='rgba(255,255,255,.35)';rr(x+5,y+4,s*0.45,4,2);
+}
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();ctx.fill();}
+function drawBoard(dt){
+  ctx.fillStyle='#10162a';rr(BX-6,BY-6,N*CS+12,N*CS+12,8);
+  const hg=hover&&state==='play'&&busy<=0?group(hover[0],hover[1]):[];
+  const hs=new Set(hg.length>1?hg.map(([x,y])=>x+','+y):[]);
+  let moving=false;
+  for(let x=0;x<N;x++)for(let y=0;y<N;y++){
+    const b=grid[x][y];if(!b)continue;
+    const tx=px(x),ty=py(y);
+    // glisser vers la bonne place : d'abord tomber, puis se décaler
+    if(b.dy<ty){b.dy=Math.min(ty,b.dy+dt*900);moving=true;}else b.dy=ty;
+    if(Math.abs(b.dx-tx)>0.5){b.dx+=(tx-b.dx)*Math.min(1,dt*14);moving=true;}else b.dx=tx;
+    cube(b.dx,b.dy,KLEUR[b.c],hs.has(x+','+y));
+  }
+  if(hs.size){ctx.font=`14px ${DISPLAY}`;ctx.textAlign='center';ctx.fillStyle='#f4f0e6';
+    ctx.fillText('+'+(hs.size-1)*(hs.size-1),200,BY+N*CS+34);}
+  return moving;
+}
+function drawParts(dt){
+  for(const p of parts){p.vy+=600*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.life-=dt*1.4;
+    ctx.globalAlpha=Math.max(0,p.life);ctx.fillStyle=p.c;ctx.fillRect(p.x-p.r/2,p.y-p.r/2,p.r,p.r);}
+  ctx.textAlign='center';
+  for(const p of pops){p.y-=30*dt;p.life-=dt;ctx.globalAlpha=Math.max(0,Math.min(1,p.life));
+    ctx.font=`20px ${DISPLAY}`;ctx.fillStyle='#f4f0e6';ctx.fillText(p.txt,p.x,p.y);}
+  ctx.globalAlpha=1;parts=parts.filter(p=>p.life>0);pops=pops.filter(p=>p.life>0);
+}
+function drawText(){
+  ctx.textAlign='center';
+  ctx.font=`26px ${DISPLAY}`;ctx.fillStyle='#f4f0e6';ctx.fillText(left+(left===1?' cube':' cubes'),200,100);
+  ctx.font=`600 15px 'Outfit', system-ui, sans-serif`;ctx.fillStyle='#9097b5';
+  ctx.fillText(LEVELS[level].name+' · touche un groupe de la même couleur',200,126);
+}
+
+let last=performance.now();
+function frame(now){
+  const dt=Math.min((now-last)/1000,0.05);last=now;clock+=dt;
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#141a2e';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='#0b0f1d';ctx.fillRect(F.x,F.y,F.w,F.h);
+  ctx.strokeStyle='#2f3860';ctx.lineWidth=2;ctx.strokeRect(F.x-1,F.y-1,F.w+2,F.h+2);
+  ctx.save();ctx.beginPath();ctx.rect(F.x,F.y,F.w,F.h);ctx.clip();
+  ctx.setTransform(dpr*S,0,0,dpr*S,dpr*F.x,dpr*F.y);
+  drawText();
+  const moving=drawBoard(dt);drawParts(dt);
+  ctx.restore();
+  if(busy>0){busy-=dt;if(busy<=0&&!moving&&state==='play')checkEnd();else if(busy<=0&&moving)busy=0.05;}
+  requestAnimationFrame(frame);
+}
+
+resize();setLevel(level);newGame();
+requestAnimationFrame(frame);
+</script>
+
+</body></html>

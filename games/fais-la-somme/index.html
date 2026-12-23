@@ -1,0 +1,497 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Fais la Somme</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;600&display=swap">
+<style>
+/* Mise en page : compteurs en haut, grille au milieu, ton chiffre et les boutons en dessous, panneaux par-dessus */
+:root{
+  --bg:#141a2e; --bg-deep:#0b0f1d; --fg:#f4f0e6; --muted:#9097b5; --accent:#ffb347; --panel:#1d2440;
+  --display:'Bungee', Impact, 'Arial Black', sans-serif;
+  --body:'Outfit', system-ui, -apple-system, sans-serif;
+  --cell:40px; --n:9; --gap:4px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--fg);margin:0;overflow:hidden;font-family:var(--body);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+  padding:calc(env(safe-area-inset-top,0px) + 12px) 8px calc(env(safe-area-inset-bottom,0px) + 14px)}
+.top{width:100%;max-width:520px;height:44px;display:grid;grid-template-columns:40px 1fr 1fr 1fr 40px 40px;align-items:center;gap:6px}
+.stat{text-align:center;line-height:1}
+.stat b{display:block;font-family:var(--display);font-weight:400;font-size:24px;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase;white-space:nowrap}
+#best{cursor:default;margin-top:6px;font-size:13px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase;text-align:center}
+.home{width:40px;height:40px;display:grid;place-items:center;border-radius:4px;background:rgba(29,36,64,.7);color:var(--fg);text-decoration:none;font-size:20px}
+.home:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+.restart{width:40px;height:40px;border-radius:4px;background:rgba(29,36,64,.7);color:var(--fg);border:0;font-size:20px;cursor:pointer;padding:0}
+/* le bouton retour reste au-dessus des fenêtres, pour toujours pouvoir revenir à la liste */
+.home{position:relative;z-index:5}
+.stage{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:space-evenly;gap:16px;min-height:0}
+
+#board{position:relative;display:grid;grid-template-columns:repeat(var(--n),var(--cell));gap:var(--gap);touch-action:none}
+.cell{width:var(--cell);height:var(--cell);border-radius:calc(var(--cell) * .14);display:grid;place-items:center;
+  font-family:var(--display);font-size:calc(var(--cell) * .6);line-height:1;color:#0b0f1d;position:relative}
+.cell.empty{background:#1a2140;box-shadow:inset 0 0 0 1px #232b4d}
+.cell.open{background:#222a4c;cursor:pointer;box-shadow:inset 0 0 0 1px #2f3860}
+.cell.tile{box-shadow:inset 0 -3px 0 rgba(11,15,29,.3), inset 0 2px 0 rgba(255,255,255,.18)}
+.cell.light{color:#f4f0e6}
+.cell.ghost{color:rgba(244,240,230,.55);background:#2f3860}
+.cell.bombghost{color:var(--accent);font-family:var(--body);font-size:calc(var(--cell) * .8)}
+.cell.hint{animation:hint 1s ease-in-out infinite}
+@keyframes hint{50%{background:#4a5590}}
+/* cases marquées : un point orange */
+.cell.mark::after{content:'';position:absolute;width:28%;height:28%;border-radius:50%;background:var(--accent);top:12%;right:12%}
+.cell.ghost.mark::after{width:22%;height:22%;top:8%;right:8%}
+.cell.out{animation:out .28s ease-in forwards}
+@keyframes out{to{transform:scale(.2);opacity:0}}
+.cell.in{animation:in .18s ease-out}
+@keyframes in{from{transform:scale(.6)}}
+.cell.boomable{cursor:crosshair}
+/* cadre autour de la case et de ses voisines */
+#frame{position:absolute;border:3px solid #ff7a7a;border-radius:8px;pointer-events:none;display:none}
+#frame.ok{border-color:#7bd88f}
+#frame.plain{border-color:#f4f0e6}
+#frame.bomb,#frame.weg{border-color:#ffb347;border-style:dashed}
+
+.dock{width:100%;max-width:520px;display:flex;flex-direction:column;gap:16px;align-items:center;padding:0 4px}
+.now{display:flex;align-items:center;gap:14px;width:100%;justify-content:center;min-height:80px}
+#cur{width:78px;height:78px;border-radius:12px;display:grid;place-items:center;font-family:var(--display);font-size:46px;color:#0b0f1d;flex:none;
+  box-shadow:inset 0 -4px 0 rgba(11,15,29,.3), inset 0 2px 0 rgba(255,255,255,.18)}
+#cur.light{color:#f4f0e6}
+#cur.bomb{background:var(--accent);color:var(--bg-deep);cursor:pointer;font-family:var(--body);font-size:44px}
+/* appui long : la case rétrécit jusqu'à ce que le coup soit validé */
+.cell.press{transform:scale(.82);transition:transform .5s ease-in}
+#msg{flex:1;max-width:320px;font-size:18px;line-height:1.35;color:var(--muted);min-height:44px;display:flex;align-items:center}
+#msg b{color:var(--fg);font-weight:600}
+#msg .ok{color:#7bd88f} #msg .no{color:#ff7a7a}
+.tools{display:grid;grid-template-columns:repeat(6,1fr);gap:7px;width:100%;max-width:480px}
+.tools button{position:relative;font-family:var(--body);font-weight:600;font-size:13px;color:var(--fg);background:#2a3358;border:0;border-radius:8px;
+  padding:11px 2px 9px;cursor:pointer;box-shadow:0 4px 0 #1a2140;display:flex;flex-direction:column;align-items:center;gap:2px}
+.tools button i{font-style:normal;font-size:26px;line-height:1.15}
+.tools button:active{transform:translateY(3px);box-shadow:0 1px 0 #1a2140}
+.tools button:disabled{opacity:.35;cursor:default;transform:none;box-shadow:0 4px 0 #1a2140}
+.tools button[aria-pressed="true"]{background:var(--accent);color:var(--bg-deep);box-shadow:0 4px 0 #b86e14}
+.tools button:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+.tools sup{position:absolute;top:-6px;right:-4px;min-width:20px;height:20px;border-radius:10px;background:var(--accent);color:var(--bg-deep);
+  font-size:12px;line-height:20px;padding:0 5px}
+.tools button[aria-pressed="true"] sup{background:var(--bg-deep);color:var(--accent)}
+.tools .marker{background:#3a2f1a;color:var(--accent)}
+
+.overlay{position:fixed;inset:0;display:grid;place-items:center;padding-inline:16px;background:rgba(11,15,29,.62);overflow-y:auto}
+.overlay[hidden]{display:none}
+.panel{background:var(--panel);border:2px solid var(--accent);border-radius:6px;padding:28px 24px;max-width:340px;width:100%;text-align:center;
+  display:flex;flex-direction:column;gap:14px;box-shadow:8px 8px 0 var(--bg-deep);margin:16px 0}
+.panel h1{font-family:var(--display);font-weight:400;font-size:30px;line-height:1.05;margin:0;text-wrap:balance}
+.panel p{margin:0;color:var(--muted);font-size:16px;line-height:1.45}
+.panel p b{color:var(--fg);font-weight:600}
+.ver{font-size:12px;color:var(--muted);letter-spacing:.08em}
+.big{font-family:var(--display);font-size:56px;line-height:1;color:var(--accent)}
+.panel > button{font-family:var(--display);font-size:20px;color:var(--bg-deep);background:var(--accent);border:0;border-radius:4px;
+  padding:14px 18px;cursor:pointer;box-shadow:0 5px 0 #b86e14}
+.panel > button:active{transform:translateY(4px);box-shadow:0 1px 0 #b86e14}
+button:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+.levels{display:flex;gap:6px}
+.levels button{flex:1;font-family:var(--display);font-size:14px;padding:9px 2px 7px;color:var(--fg);background:transparent;border:2px solid #2f3860;border-radius:4px;cursor:pointer;line-height:1.2}
+.levels button small{display:block;font-family:var(--body);font-size:12px;font-weight:600;color:var(--muted)}
+.levels button[aria-pressed="true"]{color:var(--bg-deep);background:var(--accent);border-color:var(--accent)}
+.levels button[aria-pressed="true"] small{color:var(--bg-deep)}
+.example{display:flex;justify-content:center;gap:4px}
+.example span{width:30px;height:30px;border-radius:5px;display:grid;place-items:center;font-family:var(--display);font-size:17px;color:#0b0f1d}
+</style>
+</head><body>
+
+<div id="wrap">
+  <div class="top">
+    <a class="home" href="../../" aria-label="Retour à tous les jeux">&larr;</a>
+    <div class="stat"><b id="score">0</b><span>Score</span></div>
+    <div class="stat"><b id="left">50</b><span>Chiffres</span></div>
+    <div class="stat"><b id="tiles">49</b><span>Tuiles</span></div>
+    <button class="sndbtn" aria-label="Activer ou couper le son"></button>
+    <button class="restart" id="restart" aria-label="Recommencer ou choisir la difficulté">&#8635;</button>
+  </div>
+  <div id="best">Record –</div>
+  <div class="stage">
+    <div id="board" aria-label="Plateau de jeu"><div id="frame"></div></div>
+    <div class="dock">
+      <div class="now">
+        <div id="cur" aria-label="Ton chiffre">3</div>
+        <div id="msg" aria-live="polite"></div>
+      </div>
+      <div class="tools">
+        <button id="mix" aria-label="Mélanger : toutes les tuiles dans le désordre"><i>&#10227;</i>Mélanger</button>
+        <button id="bomb" aria-pressed="false" aria-label="Bombe"><i>&#10040;</i>Bombe</button>
+        <button id="weg" aria-label="Retirer ton chiffre et toutes les tuiles du même chiffre"><i>&#10005;</i>Retirer</button>
+        <button id="undo" aria-label="Annuler le coup"><i>&#8630;</i>Annuler</button>
+        <button id="hint" aria-label="Indice : toutes les bonnes cases"><i>?</i>Indice</button>
+        <button id="mark" class="marker" aria-label="Marquer une case ; un appui long efface toutes les marques"><i>&#9679;</i>Marquer</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="start">
+    <div class="panel">
+      <h1>Fais la Somme</h1>
+      <p>Pose ton chiffre près des tuiles. Si la somme des voisines (diagonales incluses) finit par <b>ton chiffre</b>, elles disparaissent.</p>
+      <div class="example" aria-hidden="true">
+        <span style="background:#ff9a52">3</span><span style="background:#5fae4a;color:#f4f0e6">7</span><span style="background:#ff9a52">3</span>
+      </div>
+      <p>3 + 7 + 3 = 1<b>3</b>: un <b>3</b> en dessous les élimine. Sinon, ton chiffre reste. Tu as <b>50 chiffres</b>.</p>
+      <p><b>Touche</b> pour regarder, <b>appuie longtemps</b> pour poser. Chaque joker sert une fois. Appui long sur <b>marquer</b> ou sur le <b>record</b> l'efface.</p>
+      <div class="levels" role="group" aria-label="Mode">
+        <button data-mode="easy">Facile<small>avec la somme</small></button>
+        <button data-mode="normaal">Normal<small>calcule toi-même</small></button>
+      </div>
+      <button id="go">Jouer</button>
+      <div class="ver">Version <span id="ver"></span></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="over" hidden>
+    <div class="panel">
+      <h1 id="overtitle">Plateau vide !</h1>
+      <div class="big" id="final">0</div>
+      <p id="overmsg">points</p>
+      <div class="levels" role="group" aria-label="Mode">
+        <button data-mode="easy">Facile<small>avec la somme</small></button>
+        <button data-mode="normaal">Normal<small>calcule toi-même</small></button>
+      </div>
+      <button id="again">Rejouer</button>
+    </div>
+  </div>
+</div>
+
+<script src="../../version.js?v=1.0"></script>
+<script>
+const $=id=>document.getElementById(id);
+try{$('ver').textContent=SITE_VERSION}catch(e){}
+
+/* comme dans l'original : 7 × 7 tuiles entourées d'un bord vide, 50 chiffres et chaque joker une fois par partie
+   help : probabilité que ton prochain chiffre aille quelque part */
+const JOKERS=['mix','bomb','weg','undo','hint'];
+const L={core:7,digits:50,help:0.6};
+// chaque chiffre a sa propre couleur ; « light » reçoit des lettres blanches
+const COL=['#9097b5','#8e5bd6','#a6d8b0','#ff9a52','#4f7cff','#ffe066','#4fd1c5','#5fae4a','#4a5280','#e58fd0'];
+const LIGHT=[false,true,false,false,true,false,false,true,true,false];
+// facile : on voit la somme et un cadre vert ou rouge ; normal : calculer soi-même. Chaque mode a son propre record.
+const MODES={easy:'Facile',normaal:'Normal'}, bestKey=m=>'somveld-best-'+m;
+
+let mode='normaal', best=0; try{const m=localStorage.getItem('somveld-mode');if(MODES[m])mode=m;}catch(e){}
+function setMode(m){
+  mode=m;try{localStorage.setItem('somveld-mode',m)}catch(e){}
+  best=0;try{best=+localStorage.getItem(bestKey(m))||0}catch(e){}
+  showBest();
+  document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));
+}
+document.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+// aim : '' pose normale, 'bomb' si on va poser la bombe ; hints : cases qui clignotent ; marks : cases marquées
+let N, grid, cur, left, score, jk, history, sel=-1, hints=[], marks=new Set(), aim='', state='start', cells=[];
+
+function showBest(){$('best').textContent='Record '+(best||'–')+' · '+MODES[mode];}
+// un appui long sur le record l'efface
+onLongPress($('best'),()=>{
+  if(!best)return;
+  best=0;try{localStorage.removeItem(bestKey(mode))}catch(e){}
+  showBest();beep(300,0.15);if(state==='play')say('Record effacé.');
+});
+function onLongPress(el,fn){
+  let t=null;
+  el.addEventListener('pointerdown',()=>{clearTimeout(t);t=setTimeout(fn,600);});
+  ['pointerup','pointerleave','pointercancel'].forEach(k=>el.addEventListener(k,()=>clearTimeout(t)));
+}
+
+/* son : petit bip, ne démarre qu'après le premier toucher */
+let ac=null;
+function beep(f,d=0.08,type='triangle',v=0.1){
+  if(window.SITE_SOUND&&!SITE_SOUND.on)return;   // son coupé
+  try{ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;
+    g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+d);
+    o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}
+}
+
+/* --- règles --- */
+const rnd=n=>Math.floor(Math.random()*n);
+// les voisines d'une case : les 8 cases autour, dans les limites du plateau
+function around(i){
+  const r=Math.floor(i/N),c=i%N,out=[];
+  for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){
+    if(!dr&&!dc)continue;const rr=r+dr,cc=c+dc;
+    if(rr>=0&&rr<N&&cc>=0&&cc<N)out.push(rr*N+cc);
+  }
+  return out;
+}
+const tilesAround=i=>around(i).filter(j=>grid[j]!==null);
+// on peut poser sur une case vide qui touche au moins une tuile
+const canPlace=i=>grid[i]===null&&tilesAround(i).length>0;
+const sumAt=i=>tilesAround(i).reduce((s,j)=>s+grid[j],0);
+const tileCount=()=>grid.filter(v=>v!==null).length;
+function spots(){const s=[];for(let i=0;i<N*N;i++)if(canPlace(i))s.push(i);return s;}
+// le chiffre suivant : souvent un qui va quelque part, sinon un chiffre au hasard
+function nextDigit(){
+  const s=spots();
+  if(s.length&&Math.random()<L.help)return sumAt(s[rnd(s.length)])%10;
+  return rnd(10);
+}
+
+function newGame(){
+  N=L.core+2;grid=Array(N*N).fill(null);
+  for(let r=1;r<=L.core;r++)for(let c=1;c<=L.core;c++)grid[r*N+c]=rnd(10);
+  fade={};left=L.digits;score=0;jk={};JOKERS.forEach(k=>jk[k]=1);history=[];sel=-1;hints=[];marks=new Set();aim='';
+  cur=nextDigit();
+  buildBoard();render();
+  say('Touche une case vide à côté des tuiles.');
+}
+
+// annuler rend le joker utilisé dans ce coup, sauf l'indice
+function snapshot(){history.push({grid:grid.slice(),cur,left,score,jk:{...jk}});if(history.length>200)history.shift();}
+
+function place(i){
+  const nb=tilesAround(i), sum=nb.reduce((s,j)=>s+grid[j],0), d=cur;
+  const txt=nb.map(j=>grid[j]).join(' + ')+' = '+sum+(sum%10===d?' ✓':' ✗');
+  snapshot();left--;
+  if(sum%10===d){
+    // réussi : les voisines disparaissent, et ton propre chiffre aussi
+    for(const j of nb)grid[j]=null;
+    // 1re tuile 10, 2e 20, 3e 30, ... : 2 tuiles = 30, 4 tuiles = 100
+    let pts=0;for(let k=0;k<nb.length;k++)pts+=(k+1)*10;
+    score+=pts;
+    render(nb.concat([i]),[]);
+    say(mode==='easy'?`<span class="ok">${txt}</span> · <b>+${pts}</b>`:`<span class="ok">Réussi ! ${nb.length===1?'1 tuile':nb.length+' tuiles'} en moins</span> · <b>+${pts}</b>`);
+    [523,659,784,1047].slice(0,Math.min(4,1+Math.floor(nb.length/2))).forEach((f,k)=>setTimeout(()=>beep(f,0.1),k*80));
+  }else{
+    grid[i]=d;
+    render([],[i]);
+    say(mode==='easy'?`<span class="no">${txt}</span> · ton ${d} reste en place`:`<span class="no">Raté</span> · ton ${d} reste en place`);
+    beep(200,0.12,'square',0.05);
+  }
+  afterMove();
+}
+// les tuiles qui viennent de disparaître restent un instant pour rétrécir
+let lastVals={}, fade={}, fadeTimer=null;
+
+// après chaque coup, les marques ne sont plus valables : elles correspondent au chiffre et au plateau précédents
+function afterMove(){
+  sel=-1;hints=[];marks.clear();
+  if(!tileCount())return finish(true);
+  if(left<=0||!spots().length)return finish(false);
+  cur=nextDigit();
+  render();
+}
+
+function finish(won){
+  state='over';sel=-1;render();
+  if(won){score+=500+left*100;}
+  $('score').textContent=score;
+  const rec=score>best;
+  if(rec){best=score;try{localStorage.setItem(bestKey(mode),best)}catch(e){}showBest();}
+  $('overtitle').textContent=won?'Plateau vide !':'Plus de chiffres';
+  $('final').textContent=score;
+  $('overmsg').textContent=(score===1?'point':'punten')+(won?' · '+left+' chiffres restants':' · encore '+tileCount()+' tuiles')+' · '+MODES[mode]+(rec&&score>0?' · nouveau record !':'');
+  if(won)[523,659,784,1047,1319].forEach((f,k)=>setTimeout(()=>beep(f,0.14),k*110));
+  else [392,330,262].forEach((f,k)=>setTimeout(()=>beep(f,0.14),k*130));
+  setTimeout(()=>{$('over').hidden=false;$('again').focus();},900);
+}
+
+/* --- jokers : chacun une fois par partie --- */
+// mélanger : les mêmes tuiles, mais les chiffres dans le désordre
+function mix(){
+  if(state!=='play'||!jk.mix)return;
+  const at=[],vals=[];grid.forEach((v,i)=>{if(v!==null){at.push(i);vals.push(v);}});
+  snapshot();jk.mix--;marks.clear();
+  for(let k=vals.length-1;k>0;k--){const j=rnd(k+1);[vals[k],vals[j]]=[vals[j],vals[k]];}
+  at.forEach((i,k)=>grid[i]=vals[k]);
+  sel=-1;hints=[];aim='';beep(440,0.08);setTimeout(()=>beep(660,0.08),70);
+  render([],at);say('Tout est mélangé.');
+}
+// bombe : d'abord choisir le joker, puis une case vide ; tout ce qui l'entoure explose
+function toggleBomb(){
+  if(state!=='play'||!jk.bomb)return;
+  aim=aim?'':'bomb';sel=-1;hints=[];
+  say(aim?'Touche une case vide pour la bombe et appuie longtemps pour la faire exploser. Touche la bombe pour annuler.':'Bombe rangée.');
+  render();
+}
+function explode(i){
+  const hit=around(i).filter(j=>grid[j]!==null);
+  if(!hit.length){say('Il n\'y a rien autour.');return;}
+  snapshot();jk.bomb--;marks.clear();
+  for(const j of hit)grid[j]=null;
+  beep(70,0.5,'sawtooth',0.1);say('Boum ! '+hit.length+(hit.length===1?' tuile':' tuiles')+' en moins.');
+  aim='';sel=-1;hints=[];
+  render(hit,[]);
+  if(!tileCount())return finish(true);
+  if(!spots().length)return finish(false);
+}
+// retirer : ton chiffre et toutes les tuiles du même chiffre disparaissent
+function weg(){
+  if(state!=='play'||!jk.weg)return;
+  const hit=[],d=cur;grid.forEach((v,i)=>{if(v===d)hit.push(i);});
+  snapshot();jk.weg--;left--;
+  for(const j of hit)grid[j]=null;
+  beep(300,0.12,'square',0.05);
+  aim='';
+  render(hit,[]);
+  afterMove();
+  if(state==='play')say('Ton '+d+' et '+(hit.length===1?'1 tuile':hit.length+' tuiles')+' portant un '+d+' en moins.');
+}
+// indice : toutes les cases où ton chiffre convient clignotent
+function hint(){
+  if(state!=='play'||!jk.hint)return;
+  const good=spots().filter(i=>sumAt(i)%10===cur);
+  aim='';jk.hint--;sel=-1;hints=good;
+  if(!good.length){say('Ton '+cur+' ne va nulle part. Mélange, ou pose-le quelque part.');beep(200,0.12,'square',0.05);render();return;}
+  beep(880,0.1,'sine');
+  say(good.length===1?'Une seule case convient : elle clignote.':good.length+' cases conviennent : elles clignotent.');render();
+}
+function undo(){
+  if(state!=='play'||!jk.undo||!history.length)return;
+  const h=history.pop(), hint=jk.hint;
+  grid=h.grid;cur=h.cur;left=h.left;score=h.score;jk={...h.jk,hint,undo:0};
+  sel=-1;hints=[];aim='';beep(330,0.06);
+  say('Coup annulé.');render();
+}
+// marquer : un point sur la case regardée ; sans case choisie ou avec un appui long : tous les points disparaissent
+function mark(){
+  if(state!=='play')return;
+  if(sel>=0&&grid[sel]===null&&!aim){
+    marks.has(sel)?marks.delete(sel):marks.add(sel);beep(700,0.04,'sine',0.05);
+    say(marks.has(sel)?'Marquée. Choisis-la de nouveau plus tard et appuie longtemps pour poser.':'Marque enlevée.');
+    render();
+  }else clearMarks();
+}
+function clearMarks(){
+  if(!marks.size){say('Touche d\'abord une case vide, puis marquer.');return;}
+  marks.clear();beep(400,0.06,'sine',0.05);say('Toutes les marques sont effacées.');render();
+}
+$('mix').addEventListener('click',mix);
+$('bomb').addEventListener('click',toggleBomb);
+$('weg').addEventListener('click',weg);
+$('hint').addEventListener('click',hint);
+$('undo').addEventListener('click',undo);
+// un appui long sur marquer efface tous les points ; un toucher simple marque
+let markTimer=null, markLong=false;
+$('mark').addEventListener('pointerdown',()=>{markLong=false;markTimer=setTimeout(()=>{markLong=true;clearMarks();},550);});
+['pointerup','pointerleave','pointercancel'].forEach(t=>$('mark').addEventListener(t,()=>clearTimeout(markTimer)));
+$('mark').addEventListener('click',()=>{if(markLong){markLong=false;return;}mark();});
+$('mark').addEventListener('contextmenu',e=>e.preventDefault());
+
+/* --- dessin --- */
+function fit(){
+  if(!N)return;
+  const top=document.querySelector('.top').offsetHeight+$('best').offsetHeight;
+  const W=Math.min(innerWidth-16,560), availH=innerHeight-top-document.querySelector('.dock').offsetHeight-90;
+  const gap=N>7?3:5, st=document.documentElement.style;
+  // le plateau utilise toute la largeur ; le cadre 3×3 autour d'une case du bord dépasse alors en partie de l'écran
+  const cell=Math.floor(Math.min((W-gap*(N-1))/N,(availH-gap*(N-1))/N,68));
+  st.setProperty('--n',N);st.setProperty('--gap',gap+'px');st.setProperty('--cell',Math.max(26,cell)+'px');
+  drawFrame();
+}
+addEventListener('resize',fit);
+
+function buildBoard(){
+  const b=$('board');cells.forEach(c=>c.remove());cells=[];
+  for(let i=0;i<N*N;i++){const c=document.createElement('div');c.className='cell';c.dataset.i=i;b.appendChild(c);cells.push(c);}
+  fit();
+}
+
+// gone : tuiles qui disparaissent (visibles un instant avec animation), added : tuile qu'on vient de poser
+function render(gone=[],added=[]){
+  for(const i of gone)if(lastVals[i]!=null)fade[i]=lastVals[i];
+  if(gone.length){clearTimeout(fadeTimer);fadeTimer=setTimeout(()=>{fade={};render();},300);}
+  for(let i=0;i<N*N;i++){
+    const c=cells[i], v=grid[i];
+    if(v===null&&fade[i]!=null){
+      if(!c.classList.contains('out')){c.className='cell tile out'+(LIGHT[fade[i]]?' light':'');c.style.background=COL[fade[i]];c.textContent=fade[i];}
+      continue;
+    }
+    if(v===null){
+      const open=state==='play'&&!aim&&canPlace(i);
+      c.style.background='';c.textContent=i===sel&&state==='play'?(aim?'✸':cur):'';
+      c.className='cell '+(i===sel&&state==='play'?(aim?'ghost bombghost':'ghost'):open?'open':'empty')+(hints.includes(i)?' hint':'')+(marks.has(i)?' mark':'')+(aim?' boomable':'');
+    }else{
+      c.className='cell tile'+(LIGHT[v]?' light':'')+(added.includes(i)?' in':'');
+      c.style.background=COL[v];c.textContent=v;
+    }
+  }
+  lastVals={};grid.forEach((v,i)=>{if(v!==null)lastVals[i]=v;});
+  if(aim){$('cur').textContent='✸';$('cur').style.background='';$('cur').className='bomb';}
+  else{$('cur').textContent=cur;$('cur').style.background=COL[cur];$('cur').className=LIGHT[cur]?'light':'';}
+  $('score').textContent=score;$('left').textContent=left;$('tiles').textContent=tileCount();
+  for(const k of JOKERS)$(k).disabled=!jk[k]||state!=='play';
+  if(!history.length)$('undo').disabled=true;
+  $('mark').disabled=state!=='play';
+  $('bomb').setAttribute('aria-pressed',aim==='bomb');
+  drawFrame();
+}
+// le cadre autour de la case choisie et de ses voisines : toujours 3×3, même au bord ; vert si c'est juste
+function drawFrame(){
+  const f=$('frame');
+  if(state!=='play'||sel<0){f.style.display='none';return;}
+  const c=cells[sel], step=c.offsetWidth+(cells[1].offsetLeft-cells[0].offsetLeft-c.offsetWidth), w=1, p=3;
+  f.style.display='block';
+  f.style.left=(c.offsetLeft-w*step-p)+'px';f.style.top=(c.offsetTop-w*step-p)+'px';
+  f.style.width=(c.offsetWidth+2*w*step+2*p)+'px';f.style.height=(c.offsetHeight+2*w*step+2*p)+'px';
+  f.className=aim?aim:mode!=='easy'?'plain':grid[sel]===null&&sumAt(sel)%10===cur?'ok':'';
+}
+function say(html){$('msg').innerHTML='<span>'+html+'</span>';}   // un seul bloc, pour que la ligne s'enchaîne proprement
+function preview(i){
+  if(mode!=='easy'){say('Calcule toi-même : la somme se termine-t-elle par '+cur+' ? Appuie longtemps pour poser.');return;}
+  const nb=tilesAround(i), sum=nb.reduce((s,j)=>s+grid[j],0), ok=sum%10===cur;
+  say(`<span class="${ok?'ok':'no'}">${nb.map(j=>grid[j]).join(' + ')} = ${sum}${ok?' ✓':' ✗'}</span> · appuie longtemps pour poser`);
+}
+
+/* --- commandes : toucher pour regarder, appui long pour poser (ou faire exploser la bombe) --- */
+function cellAt(e){const c=e.target.closest&&e.target.closest('.cell');return c?+c.dataset.i:-1;}
+const okCell=i=>aim?grid[i]===null:canPlace(i);
+function choose(i){
+  if(i===sel)return;
+  sel=i;render();
+  if(aim)say('Appuie longtemps pour faire exploser la bombe ici.');else{preview(i);beep(600,0.03,'sine',0.05);}
+}
+function confirmAt(i){
+  try{navigator.vibrate&&navigator.vibrate(20)}catch(e){}
+  aim?explode(i):place(i);
+}
+let press=null;
+function endPress(){if(press){clearTimeout(press.t);cells[press.i]&&cells[press.i].classList.remove('press');press=null;}}
+$('board').addEventListener('pointerdown',e=>{
+  if(state!=='play')return;
+  const i=cellAt(e);if(i<0||!okCell(i))return;
+  e.preventDefault();endPress();
+  choose(i);
+  cells[i].classList.add('press');
+  press={i,x:e.clientX,y:e.clientY,t:setTimeout(()=>{const j=press.i;endPress();if(state==='play'&&okCell(j))confirmAt(j);},500)};
+});
+$('board').addEventListener('pointermove',e=>{
+  if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12)endPress();   // si on glisse, on ne veut pas poser
+  if(state!=='play'||e.pointerType!=='mouse'||press)return;
+  const i=cellAt(e);
+  if(i>=0&&okCell(i))choose(i);
+});
+['pointerup','pointercancel'].forEach(k=>addEventListener(k,endPress));
+$('cur').addEventListener('click',()=>{if(aim)toggleBomb();});
+addEventListener('keydown',e=>{
+  if(state!=='play')return;
+  if(e.code==='KeyZ'||e.code==='Backspace'){undo();e.preventDefault();}
+  if(e.code==='KeyH')hint();
+  if(e.code==='KeyB')toggleBomb();
+  if(e.code==='KeyX')weg();
+  if(e.code==='KeyS')mix();
+  if(e.code==='KeyM')mark();
+  if((e.code==='Enter'||e.code==='Space')&&sel>=0&&okCell(sel)){e.preventDefault();confirmAt(sel);}
+});
+
+function start(){
+  $('start').hidden=true;$('over').hidden=true;state='play';newGame();beep(520,0.08);
+}
+$('go').addEventListener('click',start);
+$('again').addEventListener('click',start);
+$('restart').addEventListener('click',()=>{state='start';sel=-1;aim='';render();$('start').hidden=false;$('go').focus();});
+
+setMode(mode);
+newGame();state='start';render();
+</script>
+
+</body></html>

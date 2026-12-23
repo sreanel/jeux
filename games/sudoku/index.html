@@ -1,0 +1,400 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Sudoku</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;600&display=swap">
+<style>
+/* Mise en page : compteurs en haut, grille au milieu, boutons et chiffres en bas, panneaux par-dessus */
+:root{
+  --bg:#141a2e; --bg-deep:#0b0f1d; --fg:#f4f0e6; --muted:#9097b5; --accent:#ffb347; --panel:#1d2440;
+  --display:'Bungee', Impact, 'Arial Black', sans-serif;
+  --body:'Outfit', system-ui, -apple-system, sans-serif;
+  --cell:40px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--fg);margin:0;overflow:hidden;font-family:var(--body);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+  padding:calc(env(safe-area-inset-top,0px) + 12px) 12px calc(env(safe-area-inset-bottom,0px) + 14px)}
+.top{width:100%;max-width:520px;height:44px;display:grid;grid-template-columns:40px 1fr 1fr 40px 40px;align-items:center;gap:6px}
+.stat{text-align:center;line-height:1}
+.stat b{display:block;font-family:var(--display);font-weight:400;font-size:24px;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase}
+#best{margin-top:8px;font-size:13px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase;text-align:center}
+.stage{flex:1;width:100%;display:grid;place-items:center;min-height:0}
+#board{display:grid;grid-template-columns:repeat(9,var(--cell));background:#2f3860;border:2px solid #5b6aa0;border-radius:4px;overflow:hidden;touch-action:manipulation}
+.c{width:var(--cell);height:var(--cell);display:grid;place-items:center;background:#1d2440;border-right:1px solid #2f3860;border-bottom:1px solid #2f3860;
+  font-size:calc(var(--cell) * .58);font-weight:600;line-height:1;cursor:pointer;position:relative;color:#8fc2ff}
+.c:nth-child(9n){border-right:0}
+.c.br{border-right:2px solid #5b6aa0}
+.c.bb{border-bottom:2px solid #5b6aa0}
+.c.given{color:var(--fg)}
+.c.peer{background:#28315a}
+.c.same{background:#33406e}
+.c.sel{background:#4a5aa0}
+.c.bad{color:#ff7a7a}
+.c.bad.marked{background:#4a2633}
+.opt{display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px;color:var(--muted);cursor:pointer}
+.opt input{width:20px;height:20px;accent-color:var(--accent)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 150px);transform:translateX(-50%);background:var(--panel);border:2px solid var(--accent);border-radius:6px;padding:10px 16px;font-size:15px;pointer-events:none;opacity:0;transition:opacity .3s;max-width:90vw;text-align:center}
+.toast.on{opacity:1}
+.c.flash{animation:flash .5s ease-out}
+@keyframes flash{40%{background:#7bd88f}}
+.notes{position:absolute;inset:2px;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);
+  font-size:calc(var(--cell) * .24);font-weight:600;color:var(--muted);text-align:center;line-height:1}
+.notes span{display:grid;place-items:center}
+.tools{margin-top:12px;display:flex;gap:6px;width:100%;max-width:420px}
+.tools button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;font-family:var(--body);font-size:12px;font-weight:600;
+  color:var(--fg);background:transparent;border:2px solid #2f3860;border-radius:6px;padding:6px 2px;cursor:pointer}
+.tools button i{font-style:normal;font-size:18px;line-height:1.1}
+.tools button[aria-pressed="true"]{color:var(--bg-deep);background:var(--accent);border-color:var(--accent)}
+.pad{margin-top:8px;display:grid;grid-template-columns:repeat(9,1fr);gap:4px;width:100%;max-width:420px}
+.pad button{font-family:var(--display);font-size:22px;color:var(--fg);background:#2a3358;border:0;border-radius:6px;padding:10px 0 6px;cursor:pointer;
+  box-shadow:inset 0 -3px 0 #1d2440;display:flex;flex-direction:column;align-items:center;line-height:1}
+.pad button small{font-family:var(--body);font-size:10px;color:var(--muted);margin-top:3px}
+.pad button:active{transform:translateY(2px)}
+.pad button.done{opacity:.3}
+button:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+.home{width:40px;height:40px;display:grid;place-items:center;border-radius:4px;background:rgba(29,36,64,.7);color:var(--fg);text-decoration:none;font-size:20px}
+.home:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+.menu{width:40px;height:40px;border-radius:4px;background:rgba(29,36,64,.7);color:var(--fg);border:0;font-size:20px;cursor:pointer;padding:0}
+/* le bouton retour reste au-dessus des fenêtres, pour toujours pouvoir revenir à la liste */
+.home{position:relative;z-index:5}
+.overlay{position:fixed;inset:0;display:grid;place-items:center;padding-inline:16px;background:rgba(11,15,29,.62)}
+.overlay[hidden]{display:none}
+.panel{background:var(--panel);border:2px solid var(--accent);border-radius:6px;padding:28px 24px;max-width:320px;width:100%;text-align:center;
+  display:flex;flex-direction:column;gap:14px;box-shadow:8px 8px 0 var(--bg-deep)}
+.panel h1{font-family:var(--display);font-weight:400;font-size:30px;line-height:1.05;margin:0;text-wrap:balance}
+.panel p{margin:0;color:var(--muted);font-size:16px;line-height:1.45}
+.ver{font-size:12px;color:var(--muted);letter-spacing:.08em}
+.big{font-family:var(--display);font-size:56px;line-height:1;color:var(--accent)}
+.panel > button{font-family:var(--display);font-size:20px;color:var(--bg-deep);background:var(--accent);border:0;border-radius:4px;
+  padding:14px 18px;cursor:pointer;box-shadow:0 5px 0 #b86e14}
+.panel > button:active{transform:translateY(4px);box-shadow:0 1px 0 #b86e14}
+.panel > button.alt{background:transparent;color:var(--fg);border:2px solid var(--accent);box-shadow:none;font-size:16px;padding:10px}
+.panel > button[hidden]{display:none}
+.levels{display:flex;gap:6px}
+.levels button{flex:1;font-family:var(--display);font-size:13px;padding:10px 2px;color:var(--fg);background:transparent;border:2px solid #2f3860;border-radius:4px;cursor:pointer}
+.levels button[aria-pressed="true"]{color:var(--bg-deep);background:var(--accent);border-color:var(--accent)}
+.panel > button.link{font-family:var(--body);font-size:14px;color:var(--muted);background:none;box-shadow:none;padding:4px;text-decoration:underline}
+.panel > button.link:active{transform:none}
+</style>
+</head><body>
+
+<div id="wrap">
+  <div class="top">
+    <a class="home" href="../../" aria-label="Retour à tous les jeux">&larr;</a>
+    <div class="stat"><b id="time">0:00</b><span>Temps</span></div>
+    <div class="stat"><b id="miss">0</b><span id="misslabel">Contrôles</span></div>
+    <button class="sndbtn" aria-label="Activer ou couper le son"></button>
+    <button class="menu" id="menu" aria-label="Nouvelle partie">&#9776;</button>
+  </div>
+  <div id="best">Record –</div>
+  <div class="stage"><div id="board" role="grid" aria-label="Sudoku"></div></div>
+  <div class="tools">
+    <button id="undo"><i>&#8630;</i>Annuler</button>
+    <button id="erase"><i>&#9003;</i>Effacer</button>
+    <button id="notes" aria-pressed="false"><i>&#9998;</i>Notes</button>
+    <button id="check"><i>&#10003;</i>Vérifier</button>
+    <button id="hint"><i>&#128161;</i>Indice</button>
+  </div>
+  <div class="pad" id="pad"></div>
+  <div class="toast" id="toast"></div>
+
+  <div class="overlay" id="start">
+    <div class="panel">
+      <h1>Sudoku</h1>
+      <p>Chaque ligne, chaque colonne et chaque bloc de 3&times;3 doit contenir une fois les chiffres de 1 à 9. Choisis une case et touche un chiffre.</p>
+      <div class="levels" role="group" aria-label="Difficulté">
+        <button data-level="makkelijk">Facile</button>
+        <button data-level="normaal">Normal</button>
+        <button data-level="moeilijk">Difficile</button>
+      </div>
+      <button id="go">Nouvelle partie</button>
+      <button class="alt" id="resume" hidden>Continuer</button>
+      <label class="opt"><input type="checkbox" id="auto"> Montrer les erreurs tout de suite</label>
+      <div class="ver">Version <span id="ver"></span></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="over" hidden>
+    <div class="panel">
+      <h1>Résolu !</h1>
+      <div class="big" id="final">0:00</div>
+      <p id="overmsg"></p>
+      <button id="again">Nouvelle partie</button>
+      <button class="link" id="change">Autre difficulté</button>
+    </div>
+  </div>
+</div>
+
+<script src="../../version.js?v=1.0"></script>
+<script>
+const $=id=>document.getElementById(id);
+try{$('ver').textContent=SITE_VERSION}catch(e){}
+
+/* difficulté = nombre de chiffres déjà placés */
+const LEVELS={makkelijk:{givens:40,name:'Facile'},normaal:{givens:32,name:'Normal'},moeilijk:{givens:26,name:'Difficile'}};
+const bestKey=l=>'sudoku-best-'+l;
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+
+let level='makkelijk'; try{const l=localStorage.getItem('sudoku-level');if(LEVELS[l])level=l}catch(e){}
+let autoCheck=false; try{autoCheck=localStorage.getItem('sudoku-auto')==='1'}catch(e){}
+let G=null, sel=-1, noteMode=false, timer=null, t0=0, state='start', best=0;
+
+/* ---------- créer la grille ---------- */
+const ROW=i=>Math.floor(i/9), COL=i=>i%9, BOX=i=>Math.floor(ROW(i)/3)*3+Math.floor(COL(i)/3);
+const PEERS=[...Array(81)].map((_,i)=>{const s=new Set();for(let j=0;j<81;j++)if(j!==i&&(ROW(j)===ROW(i)||COL(j)===COL(i)||BOX(j)===BOX(i)))s.add(j);return[...s];});
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+
+// compte les solutions jusqu'à « limit » ; remplit g avec la première solution si fill=true
+function solve(g,limit,random){
+  const r=new Array(9).fill(0),c=new Array(9).fill(0),b=new Array(9).fill(0);
+  for(let i=0;i<81;i++)if(g[i]){const m=1<<g[i];r[ROW(i)]|=m;c[COL(i)]|=m;b[BOX(i)]|=m;}
+  let count=0, found=null;
+  (function rec(){
+    if(count>=limit)return;
+    let best=-1,bestMask=0,bestN=10;
+    for(let i=0;i<81;i++)if(!g[i]){
+      const m=~(r[ROW(i)]|c[COL(i)]|b[BOX(i)])&0x3FE;let n=0;for(let x=m;x;x&=x-1)n++;
+      if(n<bestN){bestN=n;best=i;bestMask=m;if(n<=1)break;}
+    }
+    if(best<0){count++;if(!found)found=g.slice();return;}
+    if(!bestN)return;
+    let ds=[];for(let d=1;d<=9;d++)if(bestMask&(1<<d))ds.push(d);
+    if(random)shuffle(ds);
+    for(const d of ds){
+      const m=1<<d;g[best]=d;r[ROW(best)]|=m;c[COL(best)]|=m;b[BOX(best)]|=m;
+      rec();
+      g[best]=0;r[ROW(best)]&=~m;c[COL(best)]&=~m;b[BOX(best)]&=~m;
+      if(count>=limit)return;
+    }
+  })();
+  return {count,found};
+}
+function generate(givens){
+  const sol=solve(new Array(81).fill(0),1,true).found;
+  const puz=sol.slice();
+  let left=81;
+  // retirer par paires symétriques, tant qu'il ne reste qu'une solution
+  for(const i of shuffle([...Array(41).keys()])){
+    if(left<=givens)break;
+    const j=80-i, keepI=puz[i], keepJ=puz[j];
+    puz[i]=0;puz[j]=0;
+    if(solve(puz.slice(),2,false).count!==1){puz[i]=keepI;puz[j]=keepJ;}
+    else left-=(i===j?1:2);
+  }
+  return {puz,sol};
+}
+
+/* ---------- sauvegarde ---------- */
+function save(){try{if(G&&state==='play')localStorage.setItem('sudoku-save',JSON.stringify({...G,hist:undefined,elapsed:elapsed()}));}catch(e){}}
+function loadSave(){try{const s=JSON.parse(localStorage.getItem('sudoku-save'));return s&&s.puz?s:null}catch(e){return null}}
+function clearSave(){try{localStorage.removeItem('sudoku-save')}catch(e){}}
+const elapsed=()=>G?Math.floor(G.base+(state==='play'?(performance.now()-t0)/1000:0)):0;
+
+/* ---------- son ---------- */
+let ac=null;
+function beep(f,d=0.07,type='triangle',v=0.08){
+  if(window.SITE_SOUND&&!SITE_SOUND.on)return;   // son coupé
+  try{ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;
+    g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+d);
+    o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}
+}
+
+/* ---------- grille ---------- */
+const board=$('board'), cells=[];
+for(let i=0;i<81;i++){
+  const d=document.createElement('div');d.className='c';d.dataset.i=i;d.setAttribute('role','gridcell');
+  if(COL(i)===2||COL(i)===5)d.classList.add('br');
+  if(ROW(i)===2||ROW(i)===5)d.classList.add('bb');
+  board.appendChild(d);cells.push(d);
+}
+const pad=$('pad'), padBtns=[];
+for(let d=1;d<=9;d++){const b=document.createElement('button');b.dataset.d=d;b.innerHTML=d+'<small></small>';pad.appendChild(b);padBtns.push(b);}
+
+function fit(){
+  const w=$('wrap');
+  const used=w.querySelector('.top').offsetHeight+$('best').offsetHeight+w.querySelector('.tools').offsetHeight+pad.offsetHeight+60;
+  const size=Math.floor(Math.min((Math.min(innerWidth,520)-28)/9,(innerHeight-used)/9,56));
+  document.documentElement.style.setProperty('--cell',Math.max(26,size)+'px');
+}
+addEventListener('resize',fit);
+
+function render(){
+  if(!G)return;
+  const sv=sel>=0?G.vals[sel]:0;
+  for(let i=0;i<81;i++){
+    const d=cells[i],v=G.vals[i];
+    d.className='c'+(COL(i)===2||COL(i)===5?' br':'')+(ROW(i)===2||ROW(i)===5?' bb':'');
+    if(G.puz[i])d.classList.add('given');
+    // montrer une erreur : toujours avec « montrer tout de suite », sinon seulement après Vérifier jusqu'à ce qu'on modifie la case
+    if(v&&v!==G.sol[i]&&(autoCheck||G.marked.includes(i)))d.classList.add('bad',...(autoCheck?[]:['marked']));
+    if(sel>=0){
+      if(i===sel)d.classList.add('sel');
+      else if(sv&&v===sv)d.classList.add('same');
+      else if(ROW(i)===ROW(sel)||COL(i)===COL(sel)||BOX(i)===BOX(sel))d.classList.add('peer');
+    }
+    if(v){d.textContent=v;}
+    else if(G.notes[i]){
+      let h='<div class="notes">';for(let n=1;n<=9;n++)h+='<span>'+(G.notes[i]&(1<<n)?n:'')+'</span>';d.innerHTML=h+'</div>';
+    }else d.textContent='';
+  }
+  // par chiffre : combien il en reste à placer (compté tel que rempli, sans révéler si c'est juste)
+  for(let n=1;n<=9;n++){
+    let k=0;for(let i=0;i<81;i++)if(G.vals[i]===n)k++;
+    padBtns[n-1].classList.toggle('done',k>=9);padBtns[n-1].querySelector('small').textContent=9-k||'';
+  }
+  $('miss').textContent=autoCheck?G.mistakes:G.checks;
+  $('misslabel').textContent=autoCheck?'Erreurs':'Contrôles';
+}
+
+function showBest(){$('best').textContent='Record '+(best?fmt(best):'–')+' · '+LEVELS[level].name;}
+function setLevel(l){
+  level=l;try{localStorage.setItem('sudoku-level',l)}catch(e){}
+  best=0;try{best=+localStorage.getItem(bestKey(l))||0}catch(e){}
+  showBest();
+  document.querySelectorAll('[data-level]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.level===l));
+}
+document.querySelectorAll('[data-level]').forEach(b=>b.addEventListener('click',()=>setLevel(b.dataset.level)));
+
+function startTimer(){
+  clearInterval(timer);t0=performance.now();
+  timer=setInterval(()=>{$('time').textContent=fmt(elapsed());},500);
+}
+
+function newGame(){
+  const {puz,sol}=generate(LEVELS[level].givens);
+  G={level,puz,sol,vals:puz.slice(),notes:new Array(81).fill(0),mistakes:0,hints:0,checks:0,marked:[],base:0,hist:[]};
+  begin();
+}
+function begin(){
+  $('start').hidden=true;$('over').hidden=true;
+  sel=-1;state='play';setNotes(false);startTimer();$('time').textContent=fmt(elapsed());
+  fit();render();save();
+}
+function resume(){
+  const s=loadSave();if(!s)return newGame();
+  setLevel(s.level);G={checks:0,marked:[],...s,base:s.elapsed||0,hist:[]};begin();
+}
+
+/* ---------- commandes ---------- */
+function setNotes(on){noteMode=on;$('notes').setAttribute('aria-pressed',on);}
+function record(i){G.hist.push({i,v:G.vals[i],n:G.notes[i],peers:PEERS[i].map(j=>[j,G.notes[j]])});if(G.hist.length>200)G.hist.shift();}
+
+function place(d){
+  if(state!=='play'||sel<0||G.puz[sel])return;
+  const i=sel;
+  if(noteMode){
+    if(G.vals[i])return;
+    record(i);G.notes[i]^=1<<d;beep(500,0.03);
+  }else{
+    if(G.vals[i]===d)return;
+    record(i);G.vals[i]=d;G.notes[i]=0;unmark(i);
+    for(const j of PEERS[i])G.notes[j]&=~(1<<d);   // effacer les notes de ce chiffre
+    if(d!==G.sol[i])G.mistakes++;
+    if(autoCheck&&d!==G.sol[i])beep(160,0.2,'sawtooth',0.06);
+    else{beep(660,0.05);checkGroups(i);}
+  }
+  render();save();checkWin();
+}
+// faire briller brièvement une ligne, une colonne ou un bloc complet
+function checkGroups(i){
+  const groups=[[...Array(9)].map((_,k)=>ROW(i)*9+k),[...Array(9)].map((_,k)=>k*9+COL(i)),
+    [...Array(81).keys()].filter(j=>BOX(j)===BOX(i))];
+  // briller quand le groupe est plein sans doublon (ne révèle pas si c'est la solution)
+  for(const g of groups)if(g.every(j=>G.vals[j])&&new Set(g.map(j=>G.vals[j])).size===9)
+    g.forEach((j,k)=>setTimeout(()=>{cells[j].classList.remove('flash');void cells[j].offsetWidth;cells[j].classList.add('flash');},k*30));
+}
+function erase(){
+  if(state!=='play'||sel<0||G.puz[sel])return;
+  if(!G.vals[sel]&&!G.notes[sel])return;
+  record(sel);G.vals[sel]=0;G.notes[sel]=0;unmark(sel);render();save();
+}
+function undo(){
+  if(state!=='play'||!G.hist.length)return;
+  const h=G.hist.pop();G.vals[h.i]=h.v;G.notes[h.i]=h.n;unmark(h.i);for(const [j,n] of h.peers)G.notes[j]=n;
+  sel=h.i;render();save();
+}
+function hint(){
+  if(state!=='play')return;
+  let i=sel;
+  if(i<0||G.vals[i]===G.sol[i]){
+    const open=[...Array(81).keys()].filter(j=>G.vals[j]!==G.sol[j]);
+    if(!open.length)return;i=open[Math.floor(Math.random()*open.length)];
+  }
+  record(i);G.vals[i]=G.sol[i];G.notes[i]=0;G.hints++;sel=i;unmark(i);
+  for(const j of PEERS[i])G.notes[j]&=~(1<<G.sol[i]);
+  beep(880,0.1,'sine');checkGroups(i);render();save();checkWin();
+}
+function unmark(i){const k=G.marked.indexOf(i);if(k>=0)G.marked.splice(k,1);}
+let toastT=null;
+function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2200);}
+// Vérifier : montrer les chiffres faux en rouge jusqu'à ce qu'on les modifie
+function check(){
+  if(state!=='play')return;
+  G.checks++;
+  const wrong=[...Array(81).keys()].filter(i=>G.vals[i]&&G.vals[i]!==G.sol[i]);
+  G.marked=wrong;
+  if(wrong.length){toast(wrong.length===1?'1 chiffre est faux':wrong.length+' chiffres sont faux');beep(220,0.15,'sawtooth',0.05);}
+  else{toast('Tout est juste jusqu\'ici !');beep(784,0.1);}
+  render();save();
+}
+function checkWin(){
+  if(!G.vals.every((v,i)=>v===G.sol[i])){
+    if(G.vals.every(v=>v))toast('Tout est rempli, mais il y a encore une erreur. Touche Vérifier.');
+    return;
+  }
+  state='over';clearInterval(timer);
+  const t=Math.max(1,Math.floor(G.base+(performance.now()-t0)/1000));G.base=t;$('time').textContent=fmt(t);
+  clearSave();
+  // avec des indices, cela ne compte pas comme record
+  const rec=!G.hints&&(!best||t<best);
+  if(rec){best=t;try{localStorage.setItem(bestKey(level),best)}catch(e){}showBest();}
+  [523,659,784,1047].forEach((f,k)=>setTimeout(()=>beep(f,0.12),300+k*110));
+  $('final').textContent=fmt(t);
+  $('overmsg').textContent=LEVELS[level].name+(autoCheck?' · '+G.mistakes+(G.mistakes===1?' erreur':' erreurs'):' · '+G.checks+(G.checks===1?' contrôle':' contrôles'))+(G.hints?' · '+G.hints+(G.hints===1?' indice':' indices')+' (ne compte pas comme record)':'')+(rec?' · nouveau record !':'');
+  setTimeout(()=>{$('over').hidden=false;$('again').focus();},900);
+}
+
+board.addEventListener('click',e=>{const d=e.target.closest('.c');if(!d||state!=='play')return;sel=+d.dataset.i;render();});
+pad.addEventListener('click',e=>{const b=e.target.closest('button');if(b)place(+b.dataset.d);});
+$('erase').addEventListener('click',erase);
+$('undo').addEventListener('click',undo);
+$('hint').addEventListener('click',hint);
+$('check').addEventListener('click',check);
+$('auto').checked=autoCheck;
+$('auto').addEventListener('change',e=>{autoCheck=e.target.checked;try{localStorage.setItem('sudoku-auto',autoCheck?'1':'0')}catch(err){}render();});
+$('notes').addEventListener('click',()=>setNotes(!noteMode));
+addEventListener('keydown',e=>{
+  if(state!=='play')return;
+  if(/^[1-9]$/.test(e.key)){place(+e.key);return;}
+  if(e.key==='Backspace'||e.key==='Delete'||e.key==='0'){erase();return;}
+  if(e.key==='n'||e.key==='N'){setNotes(!noteMode);return;}
+  if((e.ctrlKey||e.metaKey)&&e.key==='z'){undo();e.preventDefault();return;}
+  const mv={ArrowUp:-9,ArrowDown:9,ArrowLeft:-1,ArrowRight:1}[e.key];
+  if(mv){e.preventDefault();sel=sel<0?40:(sel+mv+81)%81;render();}
+});
+
+$('go').addEventListener('click',newGame);
+$('resume').addEventListener('click',resume);
+$('again').addEventListener('click',newGame);
+$('change').addEventListener('click',()=>{$('over').hidden=true;showStart();});
+$('menu').addEventListener('click',()=>{if(state==='play'){save();G.base=elapsed();state='pause';clearInterval(timer);}showStart();});
+function showStart(){
+  const s=loadSave();
+  $('resume').hidden=!s;
+  if(s)$('resume').textContent='Continuer · '+LEVELS[s.level].name+' · '+fmt(s.elapsed||0);
+  $('start').hidden=false;
+}
+// application quittée : sauvegarder
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save();});
+
+setLevel(level);fit();showStart();
+</script>
+
+</body></html>

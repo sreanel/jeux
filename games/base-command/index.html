@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Base Command</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;600&display=swap">
+<style>
+/* Mise en page : compteurs en haut, plateau vertical en dessous qui s'adapte à l'écran, panneaux par-dessus */
+:root{
+  --bg:#141a2e; --bg-deep:#0b0f1d; --fg:#f4f0e6; --muted:#9097b5; --accent:#ffb347; --panel:#1d2440;
+  --display:'Bungee', Impact, 'Arial Black', sans-serif;
+  --body:'Outfit', system-ui, -apple-system, sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--fg);margin:0;overflow:hidden;font-family:var(--body);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#wrap{position:fixed;inset:0;touch-action:none}
+canvas{position:absolute;inset:0;display:block;width:100%;height:100%}
+.top{position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 12px);margin:0 auto;padding:0 12px;max-width:520px;height:44px;
+  display:grid;grid-template-columns:44px 1fr 1fr 1fr 44px 44px;align-items:center;gap:6px;pointer-events:none}
+.stat{text-align:center;line-height:1}
+.stat b{display:block;font-family:var(--display);font-weight:400;font-size:24px;font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--muted);letter-spacing:.14em;text-transform:uppercase}
+#cities{color:#6cb6ff}
+.home{pointer-events:auto;width:40px;height:40px;display:grid;place-items:center;border-radius:4px;background:rgba(29,36,64,.7);color:var(--fg);text-decoration:none;font-size:20px}
+.home:focus-visible,.pause:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+/* le bouton retour reste au-dessus des fenêtres, pour toujours pouvoir revenir à la liste */
+.home{position:relative;z-index:5}
+.pause{pointer-events:auto;width:40px;height:40px;display:grid;place-items:center;border-radius:4px;background:rgba(29,36,64,.7);color:var(--fg);
+  border:0;padding:0;font-family:var(--body);font-weight:600;font-size:15px;cursor:pointer;box-shadow:none;position:relative;z-index:5}
+.pause:active{transform:none;box-shadow:none}
+.overlay{position:absolute;inset:0;display:grid;place-items:center;padding-inline:16px;background:rgba(11,15,29,.62);overflow-y:auto}
+.overlay[hidden]{display:none}
+.panel{background:var(--panel);border:2px solid var(--accent);border-radius:6px;padding:28px 24px;max-width:340px;width:100%;text-align:center;
+  display:flex;flex-direction:column;gap:14px;box-shadow:8px 8px 0 var(--bg-deep);margin:16px 0}
+.panel h1{font-family:var(--display);font-weight:400;font-size:30px;line-height:1.05;margin:0;text-wrap:balance}
+.panel p{margin:0;color:var(--muted);font-size:16px;line-height:1.45}
+.ver{font-size:12px;color:var(--muted);letter-spacing:.08em}
+.big{font-family:var(--display);font-size:56px;line-height:1;color:var(--accent)}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;font-size:13px;color:var(--muted);text-align:left}
+.legend i{display:inline-grid;place-items:center;width:20px;height:14px;border-radius:7px;margin-right:5px;font-style:normal;font-size:10px;font-weight:600;color:#0b0f1d;vertical-align:-2px}
+button{font-family:var(--display);font-size:20px;color:var(--bg-deep);background:var(--accent);border:0;border-radius:4px;
+  padding:14px 18px;cursor:pointer;box-shadow:0 5px 0 #b86e14}
+button:active{transform:translateY(4px);box-shadow:0 1px 0 #b86e14}
+button:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+/* écrans bas : tout un peu plus compact, pour que le bouton de départ reste visible (pas de défilement possible dans les jeux) */
+@media (max-height:740px){
+  .panel{padding:18px 18px;gap:9px;margin:8px 0}
+  .panel h1{font-size:26px}
+  .panel p{font-size:15px;line-height:1.35}
+  .legend{gap:3px 8px;font-size:12px}
+  .levels button{padding:8px 2px}
+  .panel > button#go,.panel > button#again{padding:11px 18px}
+}
+.levels{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.levels button{font-size:13px;padding:10px 2px;color:var(--fg);background:transparent;border:2px solid #2f3860;box-shadow:none}
+.levels button:active{transform:none;box-shadow:none}
+.levels button[aria-pressed="true"]{color:var(--bg-deep);background:var(--accent);border-color:var(--accent)}
+.levels button[data-level="hell"][aria-pressed="true"]{background:#ff7a7a;border-color:#ff7a7a}
+</style>
+</head><body>
+
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div class="top" id="top">
+    <a class="home" href="../../" aria-label="Retour à tous les jeux">&larr;</a>
+    <div class="stat"><b id="score">0</b><span>Score</span></div>
+    <div class="stat"><b id="wave">1</b><span>Vague</span></div>
+    <div class="stat"><b id="cities">6</b><span>Villes</span></div>
+    <button class="pause" id="pausebtn" aria-label="Pause">&#10074;&#10074;</button>
+    <button class="sndbtn" aria-label="Activer ou couper le son"></button>
+  </div>
+
+  <div class="overlay" id="start">
+    <div class="panel">
+      <h1>Base Command</h1>
+      <p>Touche là où tu veux intercepter les missiles : le tien y explose. Vise un peu en avant.</p>
+      <p>Abats les capsules : le bonus arrive en bas, touche-le quand tu veux. Ordinateur : clic ou flèches et espace, 1–8 bonus, P pause.</p>
+      <div class="legend" id="legend"></div>
+      <div class="levels" role="group" aria-label="Difficulté">
+        <button data-level="makkelijk">Facile</button>
+        <button data-level="normaal">Normal</button>
+        <button data-level="moeilijk">Difficile</button>
+        <button data-level="hell">Enfer</button>
+      </div>
+      <p id="bestline">Record 0</p>
+      <button id="go">Jouer</button>
+      <div class="ver">Version <span id="ver"></span></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="paused" hidden>
+    <div class="panel">
+      <h1>Pause</h1>
+      <button id="resume">Reprendre</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="over" hidden>
+    <div class="panel">
+      <h1 id="overtitle">Les villes sont tombées</h1>
+      <div class="big" id="final">0</div>
+      <p id="overmsg">points</p>
+      <div class="levels" role="group" aria-label="Difficulté">
+        <button data-level="makkelijk">Facile</button>
+        <button data-level="normaal">Normal</button>
+        <button data-level="moeilijk">Difficile</button>
+        <button data-level="hell">Enfer</button>
+      </div>
+      <button id="again">Rejouer</button>
+    </div>
+  </div>
+</div>
+
+<script src="../../version.js?v=1.0"></script>
+<script>
+const cv=document.getElementById('c'), ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+try{$('ver').textContent=SITE_VERSION}catch(e){}
+
+// plateau en unités fixes, mis à l'échelle de l'écran
+const FW=400, FH=620, GROUND=540;
+let W,H,dpr,S,fx,fy;
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,3);W=innerWidth;H=innerHeight;
+  cv.width=W*dpr;cv.height=H*dpr;
+  const top=$('top').getBoundingClientRect().bottom+10, bottom=12, avH=H-top-bottom;
+  S=Math.min((W-16)/FW,avH/FH);fx=(W-FW*S)/2;fy=top+(avH-FH*S)/2;
+}
+addEventListener('resize',resize);resize();
+
+const rnd=Math.random, clamp=(v,a,b)=>Math.max(a,Math.min(b,v)), dist=(a,b,c,d)=>Math.hypot(a-c,b-d);
+
+/* son : petit bip, ne démarre qu'après le premier toucher */
+let ac=null;
+function beep(f,d=0.07,type='square',v=0.05,slide){
+  if(window.SITE_SOUND&&!SITE_SOUND.on)return;   // son coupé
+  try{ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;
+    if(slide)o.frequency.exponentialRampToValueAtTime(slide,ac.currentTime+d);
+    g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+d);
+    o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}
+}
+
+/* capsules bonus : couleur, symbole, nom à l'écran, explication sur l'écran de début */
+const BONUS={
+  schild:['#4fd1c5','◯','Bouclier !','Bouclier (2× = dôme)'],
+  bom:['#ffb347','✸','Grosse bombe prête !','Grosse bombe'],
+  mega:['#ff7a7a','+','Méga-explosion !','Plus d\'explosion'],
+  snel:['#ffe066','»','Missiles rapides !','Missiles rapides'],
+  ijs:['#a8e6ff','❄','Gelés !','Tout se fige'],
+  vul:['#7bd88f','▲','Rechargé !','Bases rechargées'],
+  stad:['#6cb6ff','⌂','Ville reconstruite !','Ville reconstruite'],
+  flits:['#b48cff','★','Éclair !','Tout explose'],
+};
+// probabilité par type (total 1)
+const BONUS_KANS=[['schild',.16],['bom',.16],['mega',.14],['snel',.12],['ijs',.12],['vul',.12],['flits',.10],['stad',.08]];
+(function(){
+  const el=$('legend');
+  for(const k in BONUS){const [col,ch,,txt]=BONUS[k];
+    const s=document.createElement('span'),i=document.createElement('i');i.style.background=col;i.textContent=ch;s.append(i,txt);el.append(s);}
+})();
+
+/* difficulté : « moeilijk » (difficile) est le jeu tel qu'il a toujours été
+   sp : vitesse des missiles, n : nombre par vague, air : en plus simultanément en l'air, gap : temps entre les groupes,
+   ammo : missiles par base, caps : capsules bonus en plus par vague, split/plane/smart : vague à partir de laquelle ils apparaissent */
+const LEVELS={
+  makkelijk:{name:'Facile',sp:0.65,n:0.7,air:-1,gap:1.5,ammo:10,caps:1,split:5,plane:6,smart:10},
+  normaal:  {name:'Normal',    sp:0.82,n:0.85,air:0,gap:1.2,ammo:10,caps:0,split:4,plane:5,smart:8},
+  moeilijk: {name:'Difficile',   sp:1,   n:1,   air:0,gap:1,  ammo:10,caps:0,split:3,plane:4,smart:7},
+  hell:     {name:'Enfer',       sp:1.35,n:1.4, air:2,gap:0.7,ammo:8, caps:-1,split:1,plane:2,smart:3},
+};
+let level='normaal'; try{const l=localStorage.getItem('raket-level');if(LEVELS[l])level=l;}catch(e){}
+let L=LEVELS[level];
+// record par difficulté ; « raket-best » est l'ancien record, il correspond à difficile
+const bestKey=l=>l==='moeilijk'?'raket-best':'raket-best-'+l;
+let best=0;
+function setLevel(l){
+  level=l;L=LEVELS[l];try{localStorage.setItem('raket-level',l)}catch(e){}
+  best=0;try{best=+localStorage.getItem(bestKey(l))||0}catch(e){}
+  $('bestline').textContent='Record '+best+' · '+L.name;
+  document.querySelectorAll('[data-level]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.level===l));
+}
+document.querySelectorAll('[data-level]').forEach(b=>b.addEventListener('click',()=>setLevel(b.dataset.level)));
+setLevel(level);
+
+const BASE_X=[28,200,372], CITY_X=[76,116,156,244,284,324];
+let state='start',score,wave,cities,bases,enemies,planes,missiles,blasts,caps,parts,flash,banner,bannerText,bannerSub;
+let toSpawn,spawnT,planeT,capT,capLeft,tally,nextCity,pendingCity,bigBomb,megaT,fastT,freezeT,dome=0,domeHit=0;
+let inv={}, cross={x:FW/2,y:300,show:false}, keyX=0, keyY=0;
+
+function reset(){
+  score=0;wave=1;dome=0;nextCity=10000;pendingCity=0;parts=[];flash=null;inv={};
+  cities=CITY_X.map(x=>({x,alive:true,shield:false}));
+  $('score').textContent=0;newWave();
+}
+function newWave(){
+  bases=BASE_X.map(x=>({x,alive:true,ammo:L.ammo}));
+  // remettre les villes supplémentaires gagnées
+  while(pendingCity>0&&cities.some(c=>!c.alive)){cities.find(c=>!c.alive).alive=true;pendingCity--;}
+  enemies=[];planes=[];missiles=[];blasts=[];caps=[];tally=0;
+  bigBomb=false;megaT=0;fastT=0;freezeT=0;
+  toSpawn=Math.round((10+Math.floor(wave*1.5))*L.n);spawnT=1.8;planeT=6+rnd()*6;
+  capLeft=Math.max(1,Math.min(2+Math.floor(wave/3),4)+L.caps);capT=4+rnd()*6;
+  banner=1.8;bannerText='Vague '+wave;bannerSub=wave===1?L.name+' · Défends tes villes !':'×'+mult()+' bonus';
+  $('wave').textContent=wave;showCities();
+}
+const mult=()=>Math.min(1+Math.floor((wave-1)/2),6);
+function showCities(){$('cities').textContent=cities.filter(c=>c.alive).length;}
+function addScore(n){
+  score+=n;$('score').textContent=score;
+  if(score>=nextCity){nextCity+=10000;pendingCity++;flash={text:'Ville en plus !',col:'#6cb6ff',t:1.6};beep(1320,0.2,'triangle',0.08);}
+}
+function boom(x,y,col,n=10){for(let i=0;i<n;i++)parts.push({x,y,vx:(rnd()-0.5)*160,vy:(rnd()-0.5)*160-40,t:0.6,col});}
+
+/* --- ennemis --- */
+function targets(){
+  const t=[];
+  for(const c of cities)if(c.alive)t.push({x:c.x,y:GROUND-4},{x:c.x,y:GROUND-4});   // les villes plus souvent
+  for(const b of bases)if(b.alive)t.push({x:b.x,y:GROUND-14});
+  if(!t.length)for(const c of cities)t.push({x:c.x,y:GROUND-4});
+  return t;
+}
+// la difficulté monte doucement : vitesse, nombre et nouveaux types arrivent progressivement
+const speedE=()=>Math.min(28+wave*3.5,100)*L.sp;
+function launchEnemy(x,y,smart){
+  const ts=targets(), t=ts[Math.floor(rnd()*ts.length)];
+  const e={sx:x,sy:y,x,y,tx:t.x+(rnd()-0.5)*8,ty:t.y,sp:speedE()*(smart?0.8:1),smart:!!smart,split:false};
+  if(!smart&&wave>=L.split&&y<100&&rnd()<Math.min(0.05+wave*0.025,0.3)){e.split=true;e.splitY=140+rnd()*180;}
+  aim(e);enemies.push(e);
+}
+function aim(e){const dx=e.tx-e.x,dy=e.ty-e.y,d=Math.hypot(dx,dy)||1;e.vx=dx/d*e.sp;e.vy=dy/d*e.sp;}
+function killEnemy(e,pts){
+  e.dead=true;addScore(pts);
+  blasts.push({x:e.x,y:e.y,r:0,max:20,t:0,own:true});   // réaction en chaîne
+  beep(180,0.15,'sawtooth',0.04,60);
+}
+function impact(e){
+  e.dead=true;
+  blasts.push({x:e.x,y:e.y,r:0,max:18,t:0,own:false});
+  for(const c of cities)if(c.alive&&Math.abs(c.x-e.x)<20){
+    if(c.shield){c.shield=false;boom(c.x,GROUND-14,'#4fd1c5',14);beep(330,0.15,'triangle',0.08);return;}
+    c.alive=false;boom(c.x,GROUND-10,'#6cb6ff',22);beep(90,0.5,'sawtooth',0.09,40);showCities();
+    if(!cities.some(c=>c.alive))end();
+    return;
+  }
+  for(const b of bases)if(b.alive&&Math.abs(b.x-e.x)<24){b.alive=false;b.ammo=0;boom(b.x,GROUND-10,'#9097b5',18);beep(110,0.4,'sawtooth',0.08,50);return;}
+}
+
+/* --- missiles du joueur --- */
+function fire(tx,ty){
+  if(state!=='play'||tally>0)return;
+  ty=Math.min(ty,GROUND-34);
+  const b=bases.filter(b=>b.alive&&b.ammo>0).sort((p,q)=>Math.abs(p.x-tx)-Math.abs(q.x-tx))[0];
+  if(!b){beep(120,0.08,'square',0.03);return;}
+  b.ammo--;
+  const big=bigBomb;bigBomb=false;
+  const sp=(fastT>0?900:420)*(b.x===200?1.25:1);
+  const m={sx:b.x,sy:GROUND-20,x:b.x,y:GROUND-20,tx,ty,sp,big};
+  const d=dist(m.x,m.y,tx,ty)||1;m.vx=(tx-m.x)/d*sp;m.vy=(ty-m.y)/d*sp;
+  missiles.push(m);
+  beep(big?300:700,0.08,'square',0.03,big?150:1100);
+}
+function bang(x,y,big){
+  const max=big?115:(megaT>0?54:34);
+  blasts.push({x,y,r:0,max,t:0,own:true,big});
+  beep(big?60:140,big?0.7:0.25,'sawtooth',big?0.1:0.05,40);
+}
+// le grand dôme : une demi-ellipse sur tout le sol, les missiles explosent dessus
+// il tient jusqu'à avoir absorbé DOME_HITS impacts
+const DOME_HITS=10, DOME_RX=FW/2+12, DOME_RY=130;
+const inDome=(x,y)=>((x-FW/2)/DOME_RX)**2+((y-GROUND)/DOME_RY)**2<1;
+// les bonus ramassés vont dans la case en bas ; touche-les pour les utiliser
+function catchCap(c){
+  c.dead=true;addScore(50);beep(880,0.12,'sine',0.1);setTimeout(()=>beep(1175,0.12,'sine',0.08),90);
+  inv[c.type]=(inv[c.type]||0)+1;
+  flash={text:'+ '+BONUS[c.type][3].replace(/ \(.*\)/,''),col:BONUS[c.type][0],t:1.2};
+}
+function useBonus(k){
+  if(state!=='play'||!inv[k])return;
+  // reconstruire n'est possible que si une ville a disparu ; sinon le bonus est conservé
+  if(k==='stad'&&!cities.some(c=>!c.alive)){flash={text:'Toutes tes villes sont encore debout',col:'#6cb6ff',t:1.2};beep(200,0.08,'square',0.03);return;}
+  if(k==='bom'&&bigBomb)return;   // une grosse bombe est déjà prête
+  inv[k]--;beep(660,0.15,'triangle',0.08,990);
+  // deuxième bouclier alors qu'il y en a encore un (ou que le dôme est déjà là) : un grand dôme sur tout
+  const big=k==='schild'&&(dome>0||cities.some(s=>s.alive&&s.shield));
+  if(k==='schild'){for(const s of cities)if(s.alive)s.shield=true;if(big){dome=Math.min(dome+DOME_HITS,2*DOME_HITS);beep(523,0.4,'triangle',0.08,1047);}}
+  if(k==='bom')bigBomb=true;
+  if(k==='mega')megaT=10;
+  if(k==='snel')fastT=10;
+  if(k==='ijs')freezeT=5;
+  if(k==='vul')for(const b of bases){b.alive=true;b.ammo=L.ammo;}
+  if(k==='stad'){cities.find(s=>!s.alive).alive=true;showCities();}
+  if(k==='flits'){
+    for(const e of enemies)if(!e.dead)killEnemy(e,e.smart?125:25);
+    for(const p of planes)if(!p.dead){p.dead=true;addScore(100);boom(p.x,p.y,'#ff7a7a',16);}
+    beep(70,0.6,'sawtooth',0.1,30);
+  }
+  flash={text:big?'Grand dôme !':BONUS[k][2],col:BONUS[k][0],t:1.4};
+}
+
+function update(dt){
+  if(banner>0)banner-=dt;
+  if(megaT>0)megaT-=dt;
+  if(domeHit>0)domeHit-=dt;
+  if(fastT>0)fastT-=dt;
+  if(freezeT>0)freezeT-=dt;
+  const frozen=freezeT>0;
+
+  // clavier : déplacer le viseur
+  if(keyX||keyY){cross.x=clamp(cross.x+keyX*280*dt,0,FW);cross.y=clamp(cross.y+keyY*280*dt,0,GROUND-34);cross.show=true;}
+
+  // nouveaux missiles venant du haut, par petits groupes
+  if(state==='play'&&toSpawn>0&&!frozen&&banner<=0.4){
+    spawnT-=dt;
+    const inAir=enemies.length;
+    if(spawnT<=0&&inAir<Math.max(2,3+Math.ceil(wave/2)+L.air)){
+      const n=Math.min(toSpawn,1+Math.floor(rnd()*Math.min(3,1+wave/4)));
+      for(let i=0;i<n;i++){
+        const smart=wave>=L.smart&&rnd()<Math.min(0.04+wave*0.015,0.25);
+        launchEnemy(10+rnd()*(FW-20),0,smart);toSpawn--;
+      }
+      spawnT=(Math.max(0.8,2.6-wave*0.08)+rnd()*1.2)*L.gap;
+    }
+    // avions (en difficile dès la vague 4) : survolent et larguent des missiles
+    if(wave>=L.plane){planeT-=dt;if(planeT<=0){
+      const left=rnd()<0.5;planes.push({x:left?-20:FW+20,y:110+rnd()*90,v:(left?1:-1)*(45+wave*2),dropT:1+rnd()*2,drops:2});
+      planeT=10+rnd()*8;
+    }}
+  }
+
+  // capsules bonus en parachute
+  if(state==='play'&&capLeft>0&&banner<=0){capT-=dt;if(capT<=0){
+    let q=rnd(),type='schild';for(const [k,p] of BONUS_KANS){if(q<p){type=k;break;}q-=p;}
+    caps.push({x:40+rnd()*(FW-80),y:-20,type,sw:rnd()*6});capLeft--;capT=6+rnd()*8;
+  }}
+  for(const c of caps){c.sw+=dt;c.y+=26*dt;c.x+=Math.sin(c.sw*1.3)*10*dt;if(c.y>GROUND-20)c.dead=true;}
+
+  // missiles ennemis
+  for(const e of enemies){
+    if(e.dead||frozen)continue;
+    if(e.smart){   // la bombe intelligente évite les explosions
+      for(const b of blasts)if(b.own){const d=dist(e.x,e.y,b.x,b.y);if(d<b.r+28&&d>0)e.x+=(e.x-b.x)/d*90*dt;}
+      e.x=clamp(e.x,4,FW-4);aim(e);
+    }
+    e.x+=e.vx*dt;e.y+=e.vy*dt;
+    if(e.split&&e.y>=e.splitY){
+      e.split=false;
+      const n=1+(rnd()<0.4?1:0);
+      for(let i=0;i<n;i++){launchEnemy(e.x,e.y,false);}
+      beep(500,0.06,'square',0.03);
+    }
+    if(dome>0&&inDome(e.x,e.y)){
+      e.dead=true;addScore(e.smart?125:25);dome--;domeHit=0.25;
+      if(!dome){boom(FW/2,GROUND-DOME_RY,'#4fd1c5',30);beep(150,0.5,'sawtooth',0.07,60);flash={text:'Dôme détruit !',col:'#4fd1c5',t:1.4};}
+      blasts.push({x:e.x,y:e.y,r:0,max:16,t:0,own:false});boom(e.x,e.y,'#4fd1c5',8);beep(400,0.12,'triangle',0.05,200);
+    }
+    else if(e.y>=e.ty)impact(e);
+  }
+  for(const p of planes){
+    if(p.dead||frozen)continue;
+    p.x+=p.v*dt;p.dropT-=dt;
+    if(p.dropT<=0&&p.drops>0&&p.x>20&&p.x<FW-20){p.drops--;p.dropT=1.5+rnd()*1.5;launchEnemy(p.x,p.y+6,false);}
+    if(p.x<-40||p.x>FW+40)p.dead=true;
+  }
+
+  // missiles du joueur
+  for(const m of missiles){
+    const step=m.sp*dt, left=dist(m.x,m.y,m.tx,m.ty);
+    if(step>=left){m.dead=true;bang(m.tx,m.ty,m.big);}
+    else{m.x+=m.vx*dt;m.y+=m.vy*dt;}
+  }
+
+  // explosions : grandissent, restent un instant, rétrécissent. Tout ce qui s'y trouve disparaît.
+  for(const b of blasts){
+    b.t+=dt;
+    const grow=b.big?0.5:0.35, hold=b.big?0.7:0.35, shrink=0.4;
+    b.r=b.t<grow?b.max*b.t/grow:b.t<grow+hold?b.max:b.max*Math.max(0,1-(b.t-grow-hold)/shrink);
+    if(b.t>grow+hold+shrink)b.dead=true;
+    if(!b.own)continue;
+    for(const e of enemies)if(!e.dead&&dist(e.x,e.y,b.x,b.y)<b.r)killEnemy(e,e.smart?125:25);
+    for(const p of planes)if(!p.dead&&dist(p.x,p.y,b.x,b.y)<b.r+9){p.dead=true;addScore(100);boom(p.x,p.y,'#ff7a7a',16);beep(250,0.3,'sawtooth',0.06,60);}
+    for(const c of caps)if(!c.dead&&dist(c.x,c.y,b.x,b.y)<b.r+10)catchCap(c);
+  }
+  enemies=enemies.filter(e=>!e.dead);planes=planes.filter(p=>!p.dead);
+  missiles=missiles.filter(m=>!m.dead);blasts=blasts.filter(b=>!b.dead);caps=caps.filter(c=>!c.dead);
+  if(state!=='play')return;
+
+  // vague terminée : bonus pour les villes et missiles restants
+  if(!tally&&toSpawn<=0&&!enemies.length&&!planes.length&&!missiles.length&&!blasts.length){
+    const ammo=bases.reduce((s,b)=>s+(b.alive?b.ammo:0),0), alive=cities.filter(c=>c.alive).length;
+    const bonus=(ammo*5+alive*100)*mult();
+    addScore(bonus);caps=[];
+    tally=2.8;banner=2.8;bannerText='Vague '+wave+' réussie';bannerSub='Bonus +'+bonus;
+    [523,659,784,1047].forEach((f,i)=>setTimeout(()=>beep(f,0.12,'triangle',0.08),i*110));
+  }
+  if(tally>0){tally-=dt;if(tally<=0){wave++;newWave();}}
+}
+
+function end(){
+  if(state!=='play')return;
+  state='over';
+  const rec=score>best;
+  if(rec){best=score;try{localStorage.setItem(bestKey(level),best)}catch(e){}}
+  $('bestline').textContent='Record '+best+' · '+L.name;
+  $('final').textContent=score;
+  $('overmsg').textContent=(score===1?'point':'punten')+' · vague '+wave+' · '+L.name+(rec&&score>0?' · nouveau record !':'');
+  setTimeout(()=>{$('over').hidden=false;$('again').focus();},1400);
+}
+
+function start(){$('start').hidden=true;$('over').hidden=true;reset();state='play';last=performance.now();beep(520,0.08,'triangle',0.08);}
+$('go').addEventListener('click',start);
+$('again').addEventListener('click',start);
+
+// pause : bouton en haut à droite, touche P ou Échap, et automatiquement si on quitte l'application
+function pause(){if(state!=='play')return;state='paused';keyX=keyY=0;$('paused').hidden=false;$('resume').focus();}
+function resume(){if(state!=='paused')return;state='play';$('paused').hidden=true;last=performance.now();}
+$('pausebtn').addEventListener('click',e=>{e.stopPropagation();e.currentTarget.blur();state==='paused'?resume():pause();});
+$('resume').addEventListener('click',resume);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+
+// cases de bonus dans le sol, centrées
+const SLOT_W=44, SLOT_GAP=4, SLOT_Y=GROUND+10, SLOT_H=40;
+function slots(){
+  const ks=Object.keys(BONUS).filter(k=>inv[k]>0), x0=FW/2-(ks.length*(SLOT_W+SLOT_GAP)-SLOT_GAP)/2;
+  return ks.map((k,i)=>({k,x:x0+i*(SLOT_W+SLOT_GAP)}));
+}
+
+// commandes : toucher ou cliquer là où le missile doit exploser
+const toField=e=>({x:(e.clientX-fx)/S,y:(e.clientY-fy)/S});
+$('wrap').addEventListener('pointerdown',e=>{
+  if(state!=='play'||e.target.closest('.overlay,.home,.sndbtn,.pause'))return;
+  e.preventDefault();
+  const p=toField(e);if(p.x<0||p.x>FW||p.y<0||p.y>FH)return;
+  if(p.y>GROUND){   // toucher dans le sol : utiliser un bonus, jamais tirer
+    const s=slots().find(s=>p.x>=s.x-2&&p.x<=s.x+SLOT_W+2);if(s)useBonus(s.k);return;
+  }
+  cross.x=p.x;cross.y=Math.min(p.y,GROUND-34);cross.show=e.pointerType==='mouse';
+  fire(p.x,p.y);
+});
+$('wrap').addEventListener('pointermove',e=>{
+  if(e.pointerType!=='mouse'||e.target.closest('.overlay'))return;
+  const p=toField(e);cross.x=clamp(p.x,0,FW);cross.y=clamp(p.y,0,GROUND-34);cross.show=p.x>=0&&p.x<=FW&&p.y>=0&&p.y<=GROUND;
+});
+addEventListener('keydown',e=>{
+  if(e.code==='KeyP'||e.code==='Escape'){if(state==='play')pause();else if(state==='paused')resume();return;}
+  if(state!=='play')return;
+  if(e.code==='ArrowLeft'||e.code==='KeyA'){keyX=-1;e.preventDefault();}
+  if(e.code==='ArrowRight'||e.code==='KeyD'){keyX=1;e.preventDefault();}
+  if(e.code==='ArrowUp'||e.code==='KeyW'){keyY=-1;e.preventDefault();}
+  if(e.code==='ArrowDown'||e.code==='KeyS'){keyY=1;e.preventDefault();}
+  if(/^Digit[1-8]$/.test(e.code)&&!e.repeat){const s=slots()[+e.code.slice(5)-1];if(s)useBonus(s.k);return;}
+  if((e.code==='Space'||e.code==='Enter')&&!e.repeat){e.preventDefault();cross.show=true;fire(cross.x,cross.y);}
+});
+addEventListener('keyup',e=>{
+  if((e.code==='ArrowLeft'||e.code==='KeyA')&&keyX<0)keyX=0;
+  if((e.code==='ArrowRight'||e.code==='KeyD')&&keyX>0)keyX=0;
+  if((e.code==='ArrowUp'||e.code==='KeyW')&&keyY<0)keyY=0;
+  if((e.code==='ArrowDown'||e.code==='KeyS')&&keyY>0)keyY=0;
+});
+
+/* --- dessin --- */
+const BLAST_COL=['#f4f0e6','#ffe066','#ffb347','#ff7a7a','#b48cff','#6cb6ff'];
+function drawCity(c,t){
+  const x=c.x,g=GROUND;
+  if(!c.alive){ctx.fillStyle='#3a4266';ctx.fillRect(x-13,g-4,8,4);ctx.fillRect(x-3,g-6,6,6);ctx.fillRect(x+6,g-3,7,3);return;}
+  ctx.fillStyle='#6cb6ff';
+  ctx.fillRect(x-14,g-14,7,14);ctx.fillRect(x-7,g-22,8,22);ctx.fillRect(x+1,g-12,6,12);ctx.fillRect(x+7,g-18,7,18);
+  ctx.fillStyle='#0b0f1d';
+  for(let y=g-19;y<g-2;y+=4){ctx.fillRect(x-5,y,1.5,1.5);ctx.fillRect(x-2,y,1.5,1.5);}
+  for(let y=g-15;y<g-2;y+=4)ctx.fillRect(x+9.5,y,1.5,1.5);
+  if(c.shield){
+    ctx.strokeStyle='rgba(79,209,197,'+(0.55+Math.sin(t/160)*0.25)+')';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(x,g,20,Math.PI,0);ctx.stroke();
+  }
+}
+function drawBase(b){
+  const x=b.x,g=GROUND;
+  ctx.fillStyle=b.alive?'#3a4470':'#262c48';
+  ctx.beginPath();ctx.moveTo(x-24,g);ctx.lineTo(x-13,g-18);ctx.lineTo(x+13,g-18);ctx.lineTo(x+24,g);ctx.fill();
+  if(!b.alive)return;
+  // les missiles restants, en petite pile
+  ctx.fillStyle=bigBomb?'#ffb347':'#f4f0e6';
+  let n=0;
+  for(const [row,cnt] of [[0,4],[1,3],[2,2],[3,1]])for(let i=0;i<cnt;i++){
+    if(n++>=b.ammo)return;
+    ctx.fillRect(x-(cnt-1)*3.5+i*7-1.5,g-6-row*5,3,4);
+  }
+}
+function draw(t){
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.fillStyle='#141a2e';ctx.fillRect(0,0,W,H);
+  ctx.setTransform(dpr*S,0,0,dpr*S,dpr*fx,dpr*fy);
+  ctx.save();ctx.beginPath();ctx.rect(0,0,FW,FH);ctx.clip();
+  const sky=ctx.createLinearGradient(0,0,0,GROUND);sky.addColorStop(0,'#0b0f1d');sky.addColorStop(1,'#1a1f3d');
+  ctx.fillStyle=sky;ctx.fillRect(0,0,FW,FH);
+  // petites étoiles
+  ctx.fillStyle='rgba(244,240,230,0.3)';
+  for(let i=0;i<45;i++){const x=(i*97)%FW,y=(i*157)%(GROUND-80);ctx.globalAlpha=0.15+0.25*((Math.sin(t/700+i)+1)/2);ctx.fillRect(x,y,1.5,1.5);}
+  ctx.globalAlpha=1;
+  // sol
+  ctx.fillStyle='#2a2f52';ctx.fillRect(0,GROUND,FW,FH-GROUND);
+  ctx.fillStyle='#3a4470';ctx.fillRect(0,GROUND,FW,2);
+  if(!cities)return ctx.restore();
+
+  // grand dôme : devient plus fin et plus pâle à mesure qu'il absorbe des impacts, clignote à chaque impact, nombre au-dessus
+  if(dome>0){
+    const f=Math.min(1,dome/DOME_HITS);
+    ctx.beginPath();ctx.ellipse(FW/2,GROUND,DOME_RX,DOME_RY,0,Math.PI,0);
+    ctx.fillStyle='rgba(79,209,197,'+(domeHit>0?0.25:0.04+0.06*f)+')';ctx.fill();
+    ctx.strokeStyle=domeHit>0?'#f4f0e6':'rgba(79,209,197,'+(0.35+0.4*f+Math.sin(t/160)*0.15)+')';
+    ctx.lineWidth=1+2.5*f;ctx.stroke();
+    ctx.fillStyle='#4fd1c5';ctx.font='400 14px Bungee, Impact, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(dome,FW/2,GROUND-DOME_RY-12);
+  }
+  for(const c of cities)drawCity(c,t);
+  for(const b of bases)drawBase(b);
+
+  // traînées ennemies
+  const frozen=freezeT>0;
+  ctx.lineWidth=1.5;
+  for(const e of enemies){
+    if(e.smart){
+      ctx.fillStyle=frozen?'#a8e6ff':'#ff7a7a';ctx.save();ctx.translate(e.x,e.y);ctx.rotate(Math.PI/4+t/200);ctx.fillRect(-4,-4,8,8);ctx.restore();
+      continue;
+    }
+    ctx.strokeStyle=frozen?'rgba(168,230,255,.6)':'rgba(255,122,122,.65)';
+    ctx.beginPath();ctx.moveTo(e.sx,e.sy);ctx.lineTo(e.x,e.y);ctx.stroke();
+    ctx.fillStyle=Math.floor(t/80)%2?'#f4f0e6':'#ff7a7a';ctx.fillRect(e.x-1.5,e.y-1.5,3,3);
+  }
+  // avions
+  for(const p of planes){
+    ctx.fillStyle=frozen?'#a8e6ff':'#ff7a7a';const d=Math.sign(p.v);
+    ctx.save();ctx.translate(p.x,p.y);ctx.scale(d,1);
+    ctx.fillRect(-12,-2,22,5);ctx.fillRect(-4,-8,6,16);ctx.fillRect(-12,-6,3,6);
+    ctx.fillStyle='#0b0f1d';ctx.fillRect(4,-1,3,2);ctx.restore();
+  }
+  // missiles du joueur
+  for(const m of missiles){
+    ctx.strokeStyle=m.big?'rgba(255,179,71,.7)':'rgba(108,182,255,.7)';ctx.lineWidth=m.big?2.5:1.5;
+    ctx.beginPath();ctx.moveTo(m.sx,m.sy);ctx.lineTo(m.x,m.y);ctx.stroke();
+    ctx.fillStyle='#f4f0e6';ctx.fillRect(m.x-1.5,m.y-1.5,3,3);
+    ctx.strokeStyle=m.big?'#ffb347':'#6cb6ff';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(m.tx-4,m.ty-4);ctx.lineTo(m.tx+4,m.ty+4);ctx.moveTo(m.tx+4,m.ty-4);ctx.lineTo(m.tx-4,m.ty+4);ctx.stroke();
+  }
+  // explosions, aux couleurs changeantes
+  for(const b of blasts){
+    if(b.r<=0)continue;
+    ctx.fillStyle=b.own?BLAST_COL[(Math.floor(t/60)+Math.floor(b.x))%BLAST_COL.length]:'#ff7a7a';
+    ctx.globalAlpha=b.own?0.85:0.6;
+    ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+  // capsules en parachute
+  ctx.font='600 11px Outfit, system-ui, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  for(const c of caps){
+    const [col,ch]=BONUS[c.type];
+    ctx.strokeStyle='rgba(244,240,230,.55)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(c.x-14,c.y-20);ctx.lineTo(c.x-8,c.y-6);ctx.moveTo(c.x+14,c.y-20);ctx.lineTo(c.x+8,c.y-6);ctx.stroke();
+    ctx.fillStyle='rgba(244,240,230,.8)';ctx.beginPath();ctx.arc(c.x,c.y-20,14,Math.PI,0);ctx.fill();
+    ctx.fillStyle=col;ctx.beginPath();ctx.roundRect?ctx.roundRect(c.x-14,c.y-7,28,14,7):ctx.rect(c.x-14,c.y-7,28,14);ctx.fill();
+    ctx.fillStyle='#0b0f1d';ctx.fillText(ch,c.x,c.y+0.5);
+  }
+  for(const p of parts){ctx.globalAlpha=Math.max(0,Math.min(1,p.t*2));ctx.fillStyle=p.col;ctx.fillRect(p.x-1.5,p.y-1.5,3,3);}
+  ctx.globalAlpha=1;
+  // viseur pour la souris et le clavier
+  if(cross.show&&state==='play'){
+    ctx.strokeStyle='rgba(244,240,230,.8)';ctx.lineWidth=1.5;ctx.beginPath();
+    ctx.moveTo(cross.x-9,cross.y);ctx.lineTo(cross.x-3,cross.y);ctx.moveTo(cross.x+3,cross.y);ctx.lineTo(cross.x+9,cross.y);
+    ctx.moveTo(cross.x,cross.y-9);ctx.lineTo(cross.x,cross.y-3);ctx.moveTo(cross.x,cross.y+3);ctx.lineTo(cross.x,cross.y+9);ctx.stroke();
+  }
+  // barres de compte à rebours, en bas dans le sol
+  const bars=[];
+  if(megaT>0)bars.push(['#ff7a7a',megaT/10]);
+  if(fastT>0)bars.push(['#ffe066',fastT/10]);
+  if(freezeT>0)bars.push(['#a8e6ff',freezeT/5]);
+  const bx=FW/2-(bars.length*86-14)/2;
+  bars.forEach(([col,f],i)=>{ctx.fillStyle=col;ctx.fillRect(bx+i*86,FH-10,72*Math.min(1,f),4);});
+  ctx.font='400 11px Outfit, system-ui, sans-serif';
+  if(bigBomb){ctx.fillStyle='#ffb347';ctx.fillText('Grosse bombe prête : touche pour la lancer',FW/2,GROUND-44);}
+  else if(state==='play'&&bases.every(b=>!b.alive||!b.ammo)&&(enemies.length||toSpawn)){ctx.fillStyle='#ff7a7a';ctx.fillText('Plus de missiles',FW/2,GROUND-44);}
+  // cases de bonus
+  const sl=slots();
+  if(!sl.length){ctx.fillStyle='rgba(144,151,181,.5)';ctx.fillText('Les bonus arrivent ici',FW/2,SLOT_Y+SLOT_H/2);}
+  for(const s of sl){
+    const [col,ch]=BONUS[s.k];
+    ctx.fillStyle=col;ctx.beginPath();ctx.roundRect?ctx.roundRect(s.x,SLOT_Y,SLOT_W,SLOT_H,6):ctx.rect(s.x,SLOT_Y,SLOT_W,SLOT_H);ctx.fill();
+    ctx.fillStyle='#0b0f1d';ctx.font='600 20px Outfit, system-ui, sans-serif';ctx.fillText(ch,s.x+SLOT_W/2,SLOT_Y+SLOT_H/2+1);
+    if(inv[s.k]>1){
+      ctx.fillStyle='#0b0f1d';ctx.beginPath();ctx.arc(s.x+SLOT_W-4,SLOT_Y+4,8,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#f4f0e6';ctx.font='600 11px Outfit, system-ui, sans-serif';ctx.fillText(inv[s.k],s.x+SLOT_W-4,SLOT_Y+4.5);
+    }
+  }
+  ctx.font='400 11px Outfit, system-ui, sans-serif';
+  if(flash){
+    ctx.globalAlpha=Math.min(1,flash.t*2);ctx.fillStyle=flash.col;ctx.font='400 18px Bungee, Impact, sans-serif';
+    ctx.fillText(flash.text,FW/2,FH*0.62-(1.4-flash.t)*20);ctx.globalAlpha=1;
+  }
+  if(banner>0&&state!=='start'){
+    ctx.globalAlpha=Math.min(1,banner*2);ctx.fillStyle='#f4f0e6';ctx.font='400 32px Bungee, Impact, sans-serif';
+    ctx.fillText(bannerText,FW/2,FH*0.4);
+    ctx.fillStyle='#9097b5';ctx.font='400 16px Outfit, system-ui, sans-serif';ctx.fillText(bannerSub,FW/2,FH*0.4+34);ctx.globalAlpha=1;
+  }
+  ctx.restore();
+  ctx.strokeStyle='#2f3860';ctx.lineWidth=2/S;ctx.strokeRect(0,0,FW,FH);
+}
+
+let last=performance.now();
+function loop(t){
+  const dt=Math.min((t-last)/1000,0.033);last=t;
+  if(state==='play'||state==='over')update(dt);   // après la fin de partie, les derniers missiles continuent de tomber
+  if(state!=='paused'){
+    if(flash&&(flash.t-=dt)<=0)flash=null;
+    for(const p of parts){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=120*dt;p.t-=dt;}
+    parts=(parts||[]).filter(p=>p.t>0);
+  }
+  draw(t);
+  requestAnimationFrame(loop);
+}
+reset();state='start';requestAnimationFrame(loop);
+</script>
+
+</body></html>

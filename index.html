@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jeux</title>
+<meta name="description" content="Une collection de petits jeux pour navigateur.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;600&display=swap">
+<style>
+/* Même style que les jeux : bleu foncé, accent orange, Bungee + Outfit */
+:root{
+  --bg:#141a2e; --bg-deep:#0b0f1d; --fg:#f4f0e6; --muted:#9097b5; --accent:#ffb347; --accent-deep:#b86e14; --panel:#1d2440;
+  --display:'Bungee', Impact, 'Arial Black', sans-serif;
+  --body:'Outfit', system-ui, -apple-system, sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);-webkit-tap-highlight-color:transparent}
+body{min-height:100vh;display:flex;flex-direction:column;
+  padding:calc(env(safe-area-inset-top,0px) + 28px) max(14px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 24px) max(14px,env(safe-area-inset-left,0px))}
+main{width:100%;max-width:960px;margin:0 auto;flex:1}
+
+header{margin-bottom:18px}
+h1{font-family:var(--display);font-weight:400;font-size:clamp(36px,9vw,64px);line-height:.95;margin:0}
+h1 span{color:var(--accent)}
+.intro{margin:8px 0 0;color:var(--muted);font-size:15px;line-height:1.45;max-width:46ch}
+
+/* filtre par type de jeu */
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:16px}
+.filters button{font-family:var(--body);font-weight:600;font-size:14px;color:var(--muted);background:transparent;border:2px solid #2f3860;
+  border-radius:99px;padding:6px 14px;cursor:pointer}
+.filters button[aria-pressed="true"]{color:var(--bg-deep);background:var(--accent);border-color:var(--accent)}
+.filters button:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+
+/* tuiles : deux côte à côte sur un téléphone, plus sur un écran large */
+.grid{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.grid li[hidden]{display:none}
+.card{display:flex;flex-direction:column;height:100%;background:var(--panel);border:2px solid transparent;border-radius:6px;
+  color:inherit;text-decoration:none;overflow:hidden;box-shadow:4px 4px 0 var(--bg-deep);transition:transform .12s,box-shadow .12s,border-color .12s}
+.card:hover{border-color:var(--accent);transform:translate(-2px,-2px);box-shadow:6px 6px 0 var(--bg-deep)}
+.card:active{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--bg-deep)}
+.card:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+.thumb{aspect-ratio:16/10;display:block;width:100%}
+.body{padding:9px 10px 11px;display:flex;flex-direction:column;gap:3px;flex:1}
+.card h2{font-family:var(--body);font-weight:600;font-size:16px;line-height:1.15;margin:0;overflow-wrap:anywhere}
+.tag{font-size:12px;line-height:1.25;color:var(--muted)}
+.best{color:var(--accent)}
+@media (min-width:600px){
+  .grid{gap:16px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+  .body{padding:10px 12px 12px;gap:3px}
+}
+
+footer{max-width:960px;width:100%;margin:32px auto 0;color:var(--muted);font-size:13px;letter-spacing:.08em}
+
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Jeux<span>.</span></h1>
+    <p class="intro">Des petits jeux pour passer le temps. Ils fonctionnent sur ton téléphone et sur l'ordinateur, sans installation.</p>
+  </header>
+
+  <div class="filters" id="filters" role="group" aria-label="Type de jeu"></div>
+  <ul class="grid" id="games"></ul>
+</main>
+<footer>D'autres jeux bientôt · Version <span id="version"></span></footer>
+
+<script src="version.js?v=1.0"></script>
+<script>
+document.getElementById('version').textContent = SITE_VERSION;
+/*  Ajouter un nouveau jeu :
+  1. Place le jeu dans games/<nom>/index.html
+  2. Ajoute une ligne à GAMES ci-dessous.
+     - tag : le type de jeu ; un bouton de filtre apparaît automatiquement
+     - bestKey (facultatif) : clé localStorage où le jeu enregistre le record
+     - thumb : contenu SVG pour un viewBox de 160×90
+*/
+const GAMES = [
+  {
+    title: 'Cubes',
+    href: 'games/cubes/',
+    description: 'Retire les groupes de cubes de la même couleur. Ceux du dessus tombent. Les grands groupes rapportent beaucoup de points, un plateau vide 1000 de plus.',
+    tag: 'Réflexion',
+    bestKey: 'kubus-best-normaal',
+    bestLabel: n => n + ' points (normal)',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <rect x="30.0" y="69.5" width="9.5" height="9.5" rx="2" fill="#7bd88f"/> <rect x="30.0" y="59.0" width="9.5" height="9.5" rx="2" fill="#4aa3ff"/> <rect x="30.0" y="48.5" width="9.5" height="9.5" rx="2" fill="#ffb347"/> <rect x="30.0" y="38.0" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="30.0" y="27.5" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="30.0" y="17.0" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/>
+      <rect x="40.5" y="69.5" width="9.5" height="9.5" rx="2" fill="#7bd88f"/> <rect x="40.5" y="59.0" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="40.5" y="48.5" width="9.5" height="9.5" rx="2" fill="#4aa3ff"/> <rect x="40.5" y="38.0" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="40.5" y="27.5" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="51.0" y="69.5" width="9.5" height="9.5" rx="2" fill="#ffb347"/>
+      <rect x="51.0" y="59.0" width="9.5" height="9.5" rx="2" fill="#ffb347"/> <rect x="51.0" y="48.5" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="51.0" y="38.0" width="9.5" height="9.5" rx="2" fill="#4aa3ff"/> <rect x="51.0" y="27.5" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="51.0" y="17.0" width="9.5" height="9.5" rx="2" fill="#ffb347"/> <rect x="61.5" y="69.5" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/>
+      <rect x="61.5" y="59.0" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="61.5" y="48.5" width="9.5" height="9.5" rx="2" fill="#4aa3ff"/> <rect x="61.5" y="38.0" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="72.0" y="69.5" width="9.5" height="9.5" rx="2" fill="#ffb347"/> <rect x="72.0" y="59.0" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="72.0" y="48.5" width="9.5" height="9.5" rx="2" fill="#4aa3ff"/>
+      <rect x="72.0" y="38.0" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="72.0" y="27.5" width="9.5" height="9.5" rx="2" fill="#4aa3ff"/> <rect x="82.5" y="69.5" width="9.5" height="9.5" rx="2" fill="#7bd88f"/> <rect x="82.5" y="59.0" width="9.5" height="9.5" rx="2" fill="#ffb347"/> <rect x="82.5" y="48.5" width="9.5" height="9.5" rx="2" fill="#4aa3ff"/> <rect x="93.0" y="69.5" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/>
+      <rect x="93.0" y="59.0" width="9.5" height="9.5" rx="2" fill="#7bd88f"/> <rect x="93.0" y="48.5" width="9.5" height="9.5" rx="2" fill="#4aa3ff"/> <rect x="93.0" y="38.0" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="93.0" y="27.5" width="9.5" height="9.5" rx="2" fill="#4aa3ff"/> <rect x="103.5" y="69.5" width="9.5" height="9.5" rx="2" fill="#7bd88f"/> <rect x="103.5" y="59.0" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/>
+      <rect x="103.5" y="48.5" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="103.5" y="38.0" width="9.5" height="9.5" rx="2" fill="#ff6b6b"/> <rect x="103.5" y="27.5" width="9.5" height="9.5" rx="2" fill="#4aa3ff"/> <rect x="103.5" y="17.0" width="9.5" height="9.5" rx="2" fill="#ffb347"/> <rect x="114.0" y="69.5" width="9.5" height="9.5" rx="2" fill="#ffb347"/> <rect x="114.0" y="59.0" width="9.5" height="9.5" rx="2" fill="#7bd88f"/>
+      <rect x="114.0" y="48.5" width="9.5" height="9.5" rx="2" fill="#ffb347"/> <rect x="114.0" y="38.0" width="9.5" height="9.5" rx="2" fill="#ffb347"/> <rect x="124.5" y="69.5" width="9.5" height="9.5" rx="2" fill="#7bd88f"/> <rect x="124.5" y="59.0" width="9.5" height="9.5" rx="2" fill="#7bd88f"/>`
+  },
+  {
+    title: 'Attrape le Chat',
+    href: 'games/attrape-le-chat/',
+    description: 'Le chat veut s\'échapper. Bloque un rond à chaque tour et coince-le avant qu\'il n\'atteigne le bord, en un minimum de coups.',
+    tag: 'Réflexion',
+    bestKey: 'kat-best',
+    bestLabel: n => n === 1 ? '1 coup' : n + ' coups',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <g fill="#2f3860">
+        <circle cx="38" cy="18" r="7"/><circle cx="56" cy="18" r="7"/><circle cx="74" cy="18" r="7"/><circle cx="92" cy="18" r="7"/><circle cx="110" cy="18" r="7"/><circle cx="128" cy="18" r="7"/>
+        <circle cx="29" cy="32" r="7"/><circle cx="47" cy="32" r="7"/><circle cx="101" cy="32" r="7"/><circle cx="119" cy="32" r="7"/>
+        <circle cx="38" cy="46" r="7"/><circle cx="128" cy="46" r="7"/>
+        <circle cx="29" cy="60" r="7"/><circle cx="47" cy="60" r="7"/><circle cx="101" cy="60" r="7"/><circle cx="119" cy="60" r="7"/>
+        <circle cx="38" cy="74" r="7"/><circle cx="56" cy="74" r="7"/><circle cx="74" cy="74" r="7"/><circle cx="92" cy="74" r="7"/><circle cx="110" cy="74" r="7"/><circle cx="128" cy="74" r="7"/>
+      </g>
+      <g fill="#ffb347">
+        <circle cx="65" cy="32" r="7"/><circle cx="83" cy="32" r="7"/>
+        <circle cx="56" cy="46" r="7"/><circle cx="110" cy="46" r="7"/>
+        <circle cx="65" cy="60" r="7"/><circle cx="83" cy="60" r="7"/>
+      </g>
+      <circle cx="74" cy="46" r="7" fill="#2f3860"/><circle cx="92" cy="46" r="7" fill="#2f3860"/>
+      <circle cx="83" cy="44" r="13" fill="#f4f0e6" opacity=".15"/>
+      <path d="M77 51 Q73 44 79 41 L78 34 L82 38 L86 38 L90 34 L89 41 Q94 44 90 51 Z" fill="#14121a" stroke="#6b76b0" stroke-width="1.2"/>
+      <circle cx="81" cy="42" r="1.3" fill="#ffd27a"/><circle cx="86" cy="42" r="1.3" fill="#ffd27a"/>`
+  },
+  {
+    title: 'Mission Mars',
+    href: 'games/mission-mars/',
+    description: 'Ton vaisseau descend un peu à chaque passage. Bombarde les tours de la cité martienne avant de les percuter, et atterris pour un bonus de points.',
+    tag: 'Classique',
+    bestKey: 'missiemars-best',
+    bestLabel: n => n === 1 ? '1 point' : n + ' points',
+    thumb: `
+      <defs><linearGradient id="mmsky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f0b56e"/><stop offset="1" stop-color="#c8653a"/></linearGradient></defs>
+      <rect width="160" height="90" fill="url(#mmsky)"/>
+      <circle cx="132" cy="18" r="8" fill="#fff0c8" opacity=".55"/>
+      <path d="M0 80 L18 52 L30 70 L48 40 L66 72 L84 48 L100 74 L122 44 L140 70 L160 56 L160 80 Z" fill="#c4683e" opacity=".8"/>
+      <rect y="80" width="160" height="10" fill="#7d3520"/>
+      <rect x="22" y="56" width="10" height="24" fill="#6f8fb8"/><path d="M22 56 L27 46 L32 56 Z" fill="#6f8fb8"/>
+      <rect x="36" y="66" width="10" height="14" fill="#c8d43a"/><path d="M36 66 Q36 58 41 56 Q46 58 46 66 Z" fill="#c8d43a"/>
+      <rect x="50" y="48" width="10" height="32" fill="#d8322b"/><path d="M50 48 L55 38 L60 48 Z" fill="#d8322b"/>
+      <rect x="64" y="62" width="10" height="18" fill="#3aa6a6"/>
+      <rect x="78" y="54" width="10" height="26" fill="#c79a3c"/><path d="M78 56 A5 5 0 0 1 88 56 Z" fill="#7c74c8"/>
+      <rect x="92" y="70" width="10" height="10" fill="#6f8fb8"/>
+      <rect x="106" y="58" width="10" height="22" fill="#3aa6a6"/><path d="M106 58 L111 48 L116 58 Z" fill="#3aa6a6"/>
+      <rect x="120" y="66" width="10" height="14" fill="#d8322b"/>
+      <ellipse cx="70" cy="24" rx="15" ry="4" fill="#d8322b"/>
+      <path d="M64 23 A6 5 0 0 1 76 23 Z" fill="#a81e18"/>
+      <rect x="69.5" y="13" width="1" height="6" fill="#8e92a6"/>
+      <ellipse cx="70" cy="36" rx="2" ry="3" fill="#2b1a14"/>
+      <circle cx="46" cy="24" r="3" fill="#fff" opacity=".35"/><circle cx="38" cy="24" r="2" fill="#fff" opacity=".2"/>`
+  },
+  {
+    title: 'Pompiers',
+    href: 'games/pompiers/',
+    description: 'Un incendie se déclare ! Dirige le jet d\'eau vers les fenêtres et éteins les flammes avant qu\'elles ne se propagent. Sauve les gens qui appellent à l\'aide.',
+    tag: 'Arcade',
+    bestKey: 'brandweer-best',
+    bestLabel: n => n === 1 ? '1 point' : n + ' points',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <rect x="0" y="80" width="160" height="10" fill="#1d2440"/>
+      <rect x="34" y="8" width="70" height="72" fill="#6b3f36"/>
+      <rect x="31" y="5" width="76" height="5" fill="#3d2621"/>
+      <rect x="42" y="16" width="14" height="12" fill="#1b2238"/>
+      <rect x="62" y="16" width="14" height="12" fill="#1b2238"/>
+      <rect x="82" y="16" width="14" height="12" fill="#ff8a2a"/>
+      <path d="M83 28 Q81 20 86 14 Q88 21 90 28 Z M89 28 Q88 18 93 10 Q96 20 95 28 Z" fill="#ff5a1f"/>
+      <path d="M85 28 Q85 23 87 20 Q89 24 89 28 Z M90 28 Q90 21 93 17 Q94 23 94 28 Z" fill="#ffd27a"/>
+      <rect x="42" y="36" width="14" height="12" fill="#1b2238"/>
+      <rect x="62" y="36" width="14" height="12" fill="#ff8a2a"/>
+      <path d="M63 48 Q62 41 66 36 Q68 42 69 48 Z M68 48 Q68 40 72 34 Q75 42 75 48 Z" fill="#ff5a1f"/>
+      <path d="M65 48 Q65 44 67 41 Q68 45 68 48 Z M70 48 Q70 43 72 40 Q73 44 73 48 Z" fill="#ffd27a"/>
+      <rect x="82" y="36" width="14" height="12" fill="#1b2238"/>
+      <rect x="42" y="56" width="14" height="12" fill="#5e5636"/>
+      <rect x="62" y="56" width="14" height="12" fill="#1b2238"/>
+      <rect x="82" y="56" width="14" height="12" fill="#1b2238"/>
+      <path d="M128 62 Q120 20 89 22" fill="none" stroke="#78beff" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+      <circle cx="90" cy="22" r="4" fill="#ebf0fa" opacity=".7"/>
+      <rect x="112" y="64" width="34" height="13" fill="#d8322b"/>
+      <rect x="138" y="59" width="12" height="18" fill="#e8453c"/>
+      <rect x="140" y="62" width="8" height="5" fill="#9fd3f2"/>
+      <rect x="125" y="58" width="5" height="7" fill="#8e92a6"/>
+      <rect x="140" y="56" width="4" height="3" fill="#4aa3ff"/>
+      <circle cx="119" cy="78" r="4" fill="#0b0f1d"/><circle cx="143" cy="78" r="4" fill="#0b0f1d"/>`
+  },
+  {
+    title: 'Tour Montante',
+    href: 'games/tour-montante/',
+    description: 'Fais tomber les blocs qui glissent les uns sur les autres. Ce qui dépasse du bord tombe. Jusqu\'à quelle hauteur iras-tu ?',
+    tag: 'Arcade',
+    bestKey: 'stapel-best',
+    bestLabel: n => n === 1 ? '1 étage' : n + ' étages',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <rect y="78" width="160" height="12" fill="#1a2038"/>
+      <rect x="50" y="68" width="60" height="10" fill="hsl(200,65%,60%)"/>
+      <rect x="54" y="58" width="52" height="10" fill="hsl(206,65%,60%)"/>
+      <rect x="54" y="48" width="44" height="10" fill="hsl(212,65%,60%)"/>
+      <rect x="58" y="38" width="40" height="10" fill="hsl(218,65%,60%)"/>
+      <rect x="58" y="28" width="40" height="10" fill="hsl(224,65%,60%)"/>
+      <rect x="92" y="14" width="40" height="10" fill="hsl(230,65%,64%)"/>
+      <rect x="112" y="40" width="8" height="10" fill="hsl(212,65%,55%)" transform="rotate(18 116 45)"/>`
+  },
+  {
+    title: 'Démineur',
+    href: 'games/demineur/',
+    description: 'Ouvre toutes les cases sans marcher sur une mine. Les chiffres révèlent où elles se trouvent. Trois difficultés.',
+    tag: 'Réflexion',
+    bestKey: 'mijnenveger-best-makkelijk',
+    bestLabel: n => n + ' s (facile)',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <g transform="translate(38 9)">
+        <rect x="0" y="0" width="84" height="72" rx="3" fill="#2f3860"/>
+        <rect x="2" y="2" width="18" height="16" rx="2" fill="#10162a"/>
+        <rect x="22" y="2" width="18" height="16" rx="2" fill="#10162a"/>
+        <rect x="42" y="2" width="18" height="16" rx="2" fill="#10162a"/>
+        <rect x="62" y="2" width="20" height="16" rx="2" fill="#2a3358"/>
+        <rect x="2" y="20" width="18" height="16" rx="2" fill="#10162a"/>
+        <rect x="22" y="20" width="18" height="16" rx="2" fill="#10162a"/>
+        <rect x="42" y="20" width="18" height="16" rx="2" fill="#10162a"/>
+        <rect x="62" y="20" width="20" height="16" rx="2" fill="#2a3358"/>
+        <rect x="2" y="38" width="18" height="16" rx="2" fill="#10162a"/>
+        <rect x="22" y="38" width="18" height="16" rx="2" fill="#2a3358"/>
+        <rect x="42" y="38" width="18" height="16" rx="2" fill="#2a3358"/>
+        <rect x="62" y="38" width="20" height="16" rx="2" fill="#2a3358"/>
+        <rect x="2" y="56" width="18" height="14" rx="2" fill="#2a3358"/>
+        <rect x="22" y="56" width="18" height="14" rx="2" fill="#2a3358"/>
+        <rect x="42" y="56" width="18" height="14" rx="2" fill="#2a3358"/>
+        <rect x="62" y="56" width="20" height="14" rx="2" fill="#2a3358"/>
+        <text x="51" y="15" font-family="Arial Black, sans-serif" font-size="12" text-anchor="middle" fill="#6cb6ff">1</text>
+        <text x="51" y="33" font-family="Arial Black, sans-serif" font-size="12" text-anchor="middle" fill="#7bd88f">2</text>
+        <text x="11" y="51" font-family="Arial Black, sans-serif" font-size="12" text-anchor="middle" fill="#6cb6ff">1</text>
+        <text x="31" y="51" font-family="Arial Black, sans-serif" font-size="12" text-anchor="middle" fill="#ff7a7a">3</text>
+        <path d="M70 41v10M70 41l7 3-7 3" stroke="#ff7a7a" stroke-width="2" fill="#ff7a7a"/>
+        <circle cx="51" cy="63" r="4" fill="#0b0f1d"/><circle cx="51" cy="63" r="2" fill="#ffb347"/>
+      </g>`
+  },
+  {
+    title: 'Casse-Brique',
+    href: 'games/casse-brique/',
+    description: 'Renvoie la balle contre les briques et casse-les toutes. Chaque niveau est nouveau et aléatoire, et la difficulté augmente sans cesse.',
+    tag: 'Arcade',
+    bestKey: 'breakout-best',
+    bestLabel: n => n + ' points',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <g fill="hsl(330,65%,62%)"><rect x="22" y="12" width="20" height="8" rx="1"/><rect x="44" y="12" width="20" height="8" rx="1"/><rect x="96" y="12" width="20" height="8" rx="1"/><rect x="118" y="12" width="20" height="8" rx="1"/></g>
+      <g fill="hsl(344,65%,62%)"><rect x="22" y="22" width="20" height="8" rx="1"/><rect x="44" y="22" width="20" height="8" rx="1"/><rect x="66" y="22" width="28" height="8" rx="1" fill="#5b6380"/><rect x="96" y="22" width="20" height="8" rx="1"/><rect x="118" y="22" width="20" height="8" rx="1"/></g>
+      <g fill="hsl(358,65%,62%)"><rect x="44" y="32" width="20" height="8" rx="1"/><rect x="66" y="32" width="28" height="8" rx="1"/><rect x="96" y="32" width="20" height="8" rx="1"/></g>
+      <rect x="40" y="56" width="14" height="7" rx="3.5" fill="#6cb6ff"/>
+      <circle cx="98" cy="58" r="3.5" fill="#f4f0e6"/>
+      <path d="M98 58 L84 74" stroke="#f4f0e6" stroke-opacity=".25" stroke-width="2" stroke-dasharray="2 3"/>
+      <rect x="66" y="76" width="34" height="6" rx="3" fill="#ffb347"/>`
+  },
+  {
+    title: 'Memory',
+    href: 'games/memory/',
+    description: 'Retourne les cartes et trouve les paires. Moins tu fais d\'essais, mieux c\'est. Trois difficultés.',
+    tag: 'Réflexion',
+    bestKey: 'memory-best-makkelijk',
+    bestLabel: n => n + ' essais (facile)',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <g transform="translate(26 13)">
+        <rect x="0" y="0" width="22" height="28" rx="4" fill="#2a3358"/>
+        <rect x="28" y="0" width="22" height="28" rx="4" fill="#f4f0e6"/>
+        <rect x="56" y="0" width="22" height="28" rx="4" fill="#2a3358"/>
+        <rect x="84" y="0" width="22" height="28" rx="4" fill="#e9f7ec" stroke="#7bd88f" stroke-width="2"/>
+        <rect x="0" y="36" width="22" height="28" rx="4" fill="#e9f7ec" stroke="#7bd88f" stroke-width="2"/>
+        <rect x="28" y="36" width="22" height="28" rx="4" fill="#2a3358"/>
+        <rect x="56" y="36" width="22" height="28" rx="4" fill="#2a3358"/>
+        <rect x="84" y="36" width="22" height="28" rx="4" fill="#2a3358"/>
+        <g fill="none" stroke="#3a4574" stroke-width="2"><circle cx="11" cy="14" r="5"/><circle cx="67" cy="14" r="5"/><circle cx="39" cy="50" r="5"/><circle cx="67" cy="50" r="5"/><circle cx="95" cy="50" r="5"/></g>
+        <g font-size="15" text-anchor="middle" font-family="Apple Color Emoji,Segoe UI Emoji,Noto Color Emoji,sans-serif">
+          <text x="39" y="20">🦊</text><text x="95" y="20">🐼</text><text x="11" y="56">🐼</text>
+        </g>
+      </g>`
+  },
+  {
+    title: 'Invasion Alien',
+    href: 'games/invasion-alien/',
+    description: 'Les aliens avancent vers le bas. Abats-les depuis ton vaisseau avant qu\'ils n\'atterrissent, et cache-toi derrière les boucliers.',
+    tag: 'Arcade',
+    bestKey: 'invasie-best',
+    bestLabel: n => n + ' points',
+    thumb: `
+      <rect width="160" height="90" fill="#0b0f1d"/>
+      <g fill="#b48cff" transform="translate(30 14) scale(1.6)">
+        <path d="M2 0h1v1H2zM8 0h1v1H8zM3 1h1v1H3zM7 1h1v1H7zM2 2h7v1H2zM1 3h2v1H1zM4 3h3v1H4zM8 3h2v1H8zM0 4h11v1H0zM0 5h1v2H0zM2 5h7v1H2zM10 5h1v2H10zM2 6h1v1H2zM8 6h1v1H8zM3 7h2v1H3zM6 7h2v1H6z"/>
+      </g>
+      <g fill="#b48cff" transform="translate(62 14) scale(1.6)">
+        <path d="M2 0h1v1H2zM8 0h1v1H8zM3 1h1v1H3zM7 1h1v1H7zM2 2h7v1H2zM1 3h2v1H1zM4 3h3v1H4zM8 3h2v1H8zM0 4h11v1H0zM0 5h1v2H0zM2 5h7v1H2zM10 5h1v2H10zM2 6h1v1H2zM8 6h1v1H8zM3 7h2v1H3zM6 7h2v1H6z"/>
+      </g>
+      <g fill="#b48cff" transform="translate(94 14) scale(1.6)">
+        <path d="M2 0h1v1H2zM8 0h1v1H8zM3 1h1v1H3zM7 1h1v1H7zM2 2h7v1H2zM1 3h2v1H1zM4 3h3v1H4zM8 3h2v1H8zM0 4h11v1H0zM0 5h1v2H0zM2 5h7v1H2zM10 5h1v2H10zM2 6h1v1H2zM8 6h1v1H8zM3 7h2v1H3zM6 7h2v1H6z"/>
+      </g>
+      <rect x="99" y="36" width="2" height="5" fill="#ffb347"/><rect x="100" y="41" width="2" height="5" fill="#ffb347"/>
+      <rect x="72" y="44" width="2" height="7" fill="#f4f0e6"/>
+      <path d="M30 66h24v8H30zM106 66h24v8h-24z" fill="#7bd88f"/>
+      <g fill="#7bd88f" transform="translate(62 74)"><rect x="9" y="0" width="2" height="2"/><rect x="7" y="2" width="6" height="2"/><rect x="0" y="4" width="20" height="6"/></g>`
+  },
+  {
+    title: 'Sudoku',
+    href: 'games/sudoku/',
+    description: 'Remplis la grille de 1 à 9, sans doublon dans une ligne, une colonne ou un bloc. Chaque grille est nouvelle, et ta partie est sauvegardée.',
+    tag: 'Réflexion',
+    bestKey: 'sudoku-best-makkelijk',
+    bestLabel: n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0') + ' (facile)',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <g transform="translate(47 12)">
+        <rect width="66" height="66" rx="3" fill="#1d2440" stroke="#5b6aa0" stroke-width="2"/>
+        <rect x="22" y="22" width="22" height="22" fill="#28315a"/>
+        <path d="M22 0v66M44 0v66M0 22h66M0 44h66" stroke="#5b6aa0" stroke-width="1.5"/>
+        <g font-family="Arial, sans-serif" font-weight="700" font-size="11" text-anchor="middle" fill="#f4f0e6">
+          <text x="11" y="15">5</text><text x="55" y="15">3</text><text x="33" y="37">7</text>
+          <text x="11" y="59">9</text><text x="55" y="59">1</text>
+        </g>
+        <g font-family="Arial, sans-serif" font-weight="700" font-size="11" text-anchor="middle" fill="#8fc2ff">
+          <text x="33" y="15">8</text><text x="55" y="37">4</text>
+        </g>
+        <g font-family="Arial, sans-serif" font-size="5" fill="#9097b5"><text x="4" y="29">1</text><text x="13" y="29">2</text><text x="4" y="40">6</text></g>
+      </g>`
+  },
+  {
+    title: 'Blocs',
+    href: 'games/blocs/',
+    description: 'Fais glisser les blocs sur le plateau et forme des lignes et des colonnes complètes. Les lignes à la suite donnent des points combo. Combien de temps tiendras-tu ?',
+    tag: 'Réflexion',
+    bestKey: 'blokken-best',
+    bestLabel: n => n + ' points',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <g transform="translate(44 8)">
+        <rect width="74" height="74" rx="4" fill="#0b0f1d"/>
+        <g fill="#1a2140">${[...Array(36)].map((_, i) => `<rect x="${3 + (i % 6) * 11.5}" y="${3 + Math.floor(i / 6) * 11.5}" width="10" height="10" rx="2"/>`).join('')}</g>
+        <g fill="#6cb6ff"><rect x="3" y="60.5" width="10" height="10" rx="2"/><rect x="14.5" y="60.5" width="10" height="10" rx="2"/><rect x="3" y="49" width="10" height="10" rx="2"/></g>
+        <g fill="#ffb347"><rect x="26" y="60.5" width="10" height="10" rx="2"/><rect x="37.5" y="60.5" width="10" height="10" rx="2"/><rect x="49" y="60.5" width="10" height="10" rx="2"/><rect x="60.5" y="60.5" width="10" height="10" rx="2"/></g>
+        <g fill="#b48cff"><rect x="49" y="49" width="10" height="10" rx="2"/><rect x="60.5" y="49" width="10" height="10" rx="2"/><rect x="60.5" y="37.5" width="10" height="10" rx="2"/></g>
+        <g fill="#7bd88f" opacity=".45"><rect x="14.5" y="49" width="10" height="10" rx="2"/><rect x="26" y="49" width="10" height="10" rx="2"/><rect x="37.5" y="49" width="10" height="10" rx="2"/></g>
+      </g>
+      <g fill="#7bd88f"><rect x="126" y="30" width="10" height="10" rx="2"/><rect x="137.5" y="30" width="10" height="10" rx="2"/><rect x="149" y="30" width="10" height="10" rx="2"/></g>`
+  },
+  {
+    title: 'Bulles',
+    href: 'games/bulles/',
+    description: 'Tire des bulles colorées et forme des groupes de trois. Ce qui n\'est plus accroché tombe. Niveaux sans fin, avec bulles arc-en-ciel et bombes.',
+    tag: 'Arcade',
+    bestKey: 'bubbels-best',
+    bestLabel: n => n + ' points',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      ${[['#ff7a7a',0,0],['#ff7a7a',1,0],['#6cb6ff',2,0],['#7bd88f',3,0],['#7bd88f',4,0],['#ffe066',5,0],['#b48cff',6,0],
+         ['#6cb6ff',0,1],['#6cb6ff',1,1],['#ffe066',2,1],['#7bd88f',3,1],['#b48cff',4,1],['#b48cff',5,1],
+         ['#ffe066',1,2],['#ffe066',2,2],['#ff7a7a',3,2],['#b48cff',4,2]]
+        .map(([c, x, y]) => `<circle cx="${38 + x * 14 + (y % 2) * 7}" cy="${12 + y * 12}" r="6.5" fill="${c}"/><circle cx="${36 + x * 14 + (y % 2) * 7}" cy="${10 + y * 12}" r="2" fill="#fff" opacity=".5"/>`).join('')}
+      <path d="M80 80 L95 58" stroke="#ff7a7a" stroke-width="2" stroke-dasharray="2 4" opacity=".7"/>
+      <path d="M95 58 L103 46" stroke="#ff7a7a" stroke-width="2" stroke-dasharray="2 4" opacity=".7"/>
+      <path d="M66 86a14 14 0 0 1 28 0z" fill="#2a3358"/>
+      <circle cx="80" cy="80" r="6.5" fill="#ff7a7a"/><circle cx="78" cy="78" r="2" fill="#fff" opacity=".5"/>`
+  },
+  {
+    title: 'Base Command',
+    href: 'games/base-command/',
+    description: 'Des missiles tombent sur tes villes. Touche l\'endroit où tu veux les intercepter et abats les capsules bonus en plein ciel. Combien de temps tes villes tiendront-elles ?',
+    tag: 'Arcade',
+    bestKey: 'raket-best',
+    bestLabel: n => n === 1 ? '1 point' : n + ' points',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <g fill="#f4f0e6" opacity=".35"><rect x="14" y="10" width="1.5" height="1.5"/><rect x="132" y="18" width="1.5" height="1.5"/><rect x="60" y="6" width="1.5" height="1.5"/></g>
+      <g stroke="#ff7a7a" stroke-opacity=".7" stroke-width="1.2"><path d="M30 0 L52 52"/><path d="M118 0 L104 40"/><path d="M78 0 L94 30"/></g>
+      <rect x="51" y="51" width="2.5" height="2.5" fill="#f4f0e6"/><rect x="103" y="39" width="2.5" height="2.5" fill="#f4f0e6"/>
+      <circle cx="95" cy="31" r="10" fill="#ffe066" opacity=".85"/>
+      <path d="M80 76 L95 31" stroke="#6cb6ff" stroke-opacity=".7" stroke-width="1.2"/>
+      <rect y="76" width="160" height="14" fill="#2a2f52"/>
+      <path d="M68 76 L74 70 L86 70 L92 76Z" fill="#3a4470"/>
+      <g fill="#6cb6ff"><rect x="22" y="69" width="4" height="7"/><rect x="26" y="65" width="4" height="11"/><rect x="30" y="71" width="4" height="5"/>
+        <rect x="44" y="70" width="4" height="6"/><rect x="48" y="66" width="4" height="10"/><rect x="52" y="69" width="4" height="7"/>
+        <rect x="108" y="68" width="4" height="8"/><rect x="112" y="65" width="4" height="11"/><rect x="116" y="70" width="4" height="6"/>
+        <rect x="130" y="70" width="4" height="6"/><rect x="134" y="66" width="4" height="10"/><rect x="138" y="69" width="4" height="7"/></g>
+      <path d="M118 56 A10 10 0 0 1 138 56" fill="#f4f0e6" opacity=".8"/>
+      <path d="M118 56 L124 62 M138 56 L132 62" stroke="#f4f0e6" stroke-opacity=".55" stroke-width=".8"/>
+      <rect x="121" y="61" width="14" height="7" rx="3.5" fill="#4fd1c5"/>`
+  },
+  {
+    title: 'Morpion',
+    href: 'games/morpion/',
+    description: 'Trois à la suite avec des croix et des ronds. Joue contre l\'ordinateur sur trois niveaux, ou à deux sur une grille allant jusqu\'à 7 × 7.',
+    tag: 'Classique',
+    bestKey: 'bke-best-normaal',
+    bestLabel: n => n + ' victoires d\'affilée',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <g transform="translate(47 12)">
+        ${[...Array(9)].map((_, i) => `<rect x="${(i % 3) * 23}" y="${Math.floor(i / 3) * 23}" width="20" height="20" rx="3" fill="${[0, 4, 8].includes(i) ? '#36406a' : '#2a3358'}"/>`).join('')}
+        <g stroke="#6cb6ff" stroke-width="3.5" stroke-linecap="round" fill="none">
+          <path d="M5 5l10 10M15 5L5 15"/><path d="M28 28l10 10M38 28L28 38"/><path d="M51 51l10 10M61 51L51 61"/><path d="M51 5l10 10M61 5L51 15"/>
+        </g>
+        <g stroke="#ff7a7a" stroke-width="3.5" fill="none" opacity=".45"><circle cx="33" cy="10" r="5.5"/><circle cx="10" cy="56" r="5.5"/><circle cx="56" cy="33" r="5.5"/></g>
+      </g>`
+  },
+  {
+    title: 'Fais la Somme',
+    href: 'games/fais-la-somme/',
+    description: 'Pose ton chiffre à côté des tuiles. Si la somme des voisines se termine par ton chiffre, elles disparaissent. Réussiras-tu à vider le plateau ?',
+    tag: 'Réflexion',
+    bestKey: 'somveld-best-normaal',
+    bestLabel: n => n === 1 ? '1 point' : n + ' points',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <g transform="translate(43 7)" font-family="Arial Black,sans-serif" font-size="8" text-anchor="middle">
+        ${[[1,1,3],[2,1,7],[3,1,3],[4,1,9],[1,2,5],[2,2,0],[3,2,8],[4,2,2],[1,3,6],[2,3,1],[3,3,4],[4,3,7]]
+          .map(([c, r, d]) => `<rect x="${c * 13}" y="${r * 13}" width="12" height="12" rx="2" fill="${['#9097b5','#8e5bd6','#a6d8b0','#ff9a52','#4f7cff','#ffe066','#4fd1c5','#5fae4a','#4a5280','#e58fd0'][d]}"/>` +
+            `<text x="${c * 13 + 6}" y="${r * 13 + 9}" fill="${[1,4,7,8].includes(d) ? '#f4f0e6' : '#0b0f1d'}">${d}</text>`).join('')}
+        ${[[0,0],[1,0],[2,0],[3,0],[4,0],[5,0],[0,1],[5,1],[0,2],[5,2],[0,3],[5,3],[0,4],[1,4],[3,4],[4,4],[5,4]]
+          .map(([c, r]) => `<rect x="${c * 13}" y="${r * 13}" width="12" height="12" rx="2" fill="#1a2140"/>`).join('')}
+        <rect x="26" y="52" width="12" height="12" rx="2" fill="#2f3860"/><text x="32" y="61" fill="#f4f0e6" opacity=".6">1</text>
+        <rect x="11.5" y="37.5" width="41" height="28" rx="3" fill="none" stroke="#7bd88f" stroke-width="1.5"/>
+      </g>`
+  },
+  {
+    title: 'Réseau',
+    href: 'games/reseau/',
+    description: 'Tourne les tuyaux jusqu\'à ce que chaque ordinateur soit relié au serveur. Quatre difficultés, et en expert les bords se rejoignent.',
+    tag: 'Réflexion',
+    bestKey: 'netwerk-best-makkelijk',
+    bestLabel: n => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0') + ' (facile)',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <g transform="translate(44 9)">
+        ${[...Array(12)].map((_, i) => `<rect x="${(i % 4) * 18}" y="${Math.floor(i / 4) * 18}" width="16" height="16" rx="4" fill="${[1, 5, 6, 9, 10].includes(i) ? '#222a49' : '#191f37'}"/>`).join('')}
+        <g stroke="#ffb347" stroke-width="3.5" fill="none" style="filter:drop-shadow(0 0 3px rgba(255,179,71,.6))">
+          <path d="M26 26H8V8M26 26V8M26 26V44H44"/>
+        </g>
+        <path d="M62 8V44M8 44H26" stroke="#4b557a" stroke-width="3.5" fill="none"/>
+        <rect x="19" y="19" width="14" height="14" rx="4" fill="#ffb347"/>
+        <g fill="#141a2e" stroke="#ffb347" stroke-width="1.8"><rect x="3" y="4" width="10" height="8" rx="2"/><rect x="21" y="4" width="10" height="8" rx="2"/><rect x="39" y="40" width="10" height="8" rx="2"/></g>
+        <g fill="#141a2e" stroke="#4b557a" stroke-width="1.8"><rect x="57" y="4" width="10" height="8" rx="2"/><rect x="3" y="40" width="10" height="8" rx="2"/></g>
+      </g>`
+  },
+  {
+    title: 'Craque le Code',
+    href: 'games/craque-le-code/',
+    description: 'L\'ordinateur cache un code de couleurs. Devine-le en un minimum d\'essais, avec un indice après chaque essai. Trois difficultés, avec ou sans couleurs en double.',
+    tag: 'Réflexion',
+    bestKey: 'codekraker-record-normaal',
+    bestLabel: n => (n === 1 ? '1 essai' : n + ' essais') + ' (normal)',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      ${[['#ff7a7a','#6cb6ff','#ffe066','#7bd88f','ow  '],['#b48cff','#ffe066','#ff7a7a','#ff9a52','xo  '],['#ffe066','#ff9a52','#6cb6ff','#ff7a7a','xxo '],['#ff9a52','#ffe066','#b48cff','#ff7a7a','xxxx']]
+        .map((r, y) => `<rect x="38" y="${7 + y * 20}" width="86" height="17" rx="8.5" fill="${y === 3 ? '#222a49' : '#191f37'}"/>` +
+          r.slice(0, 4).map((c, x) => `<circle cx="${48 + x * 16}" cy="${15.5 + y * 20}" r="6" fill="${c}"/>`).join('') +
+          [...r[4]].map((f, i) => `<circle cx="${109 + (i % 2) * 7}" cy="${12 + Math.floor(i / 2) * 7 + y * 20}" r="2.4" fill="${f === 'x' ? '#7bd88f' : f === ' ' ? '#0b0f1d' : '#f4f0e6'}"/>`).join('')).join('')}`
+  },
+  {
+    title: 'Aligne 4',
+    href: 'games/aligne-4/',
+    description: 'Chacun son tour, laisse tomber un jeton dans la grille et aligne quatre jetons en premier. Contre l\'ordinateur sur trois niveaux, ou à deux.',
+    tag: 'Classique',
+    bestKey: 'vier-best-normaal',
+    bestLabel: n => n + ' victoires d\'affilée',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <rect x="33" y="5" width="94" height="81" rx="7" fill="#2a3358"/>
+      ${['.......', '.......', '...r...', '..ryy..', '.ryrr..', 'yyrry.r'].map((row, r) => [...row].map((v, c) =>
+        `<circle cx="${42 + c * 12.7}" cy="${13.5 + r * 12.8}" r="5" fill="${v === 'y' ? '#ffe066' : v === 'r' ? '#ff7a7a' : '#10162a'}"/>`).join('')).join('')}
+      <path d="M54.7 64.7 92.8 26.3" stroke="#f4f0e6" stroke-width="2.5" stroke-linecap="round" opacity=".85"/>`
+  },
+  {
+    title: 'Combat Naval',
+    href: 'games/combat-naval/',
+    description: 'Cache ta flotte et cherche celle de l\'ordinateur. Tirez chacun votre tour, et sois le premier à couler tous les navires de l\'autre.',
+    tag: 'Classique',
+    bestKey: 'zeeslag-best-normaal',
+    bestLabel: n => n + ' tirs (normal)',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      <g transform="translate(45 10)">
+        <rect x="-3" y="-3" width="76" height="76" rx="4" fill="#0b0f1d"/>
+        ${['......', '.o.xx.', '......', 'o.h.o.', '..h...', '....o.'].map((row, r) => [...row].map((v, c) =>
+          `<rect x="${c * 12}" y="${r * 12}" width="10" height="10" rx="1.5" fill="${v === 'x' ? '#b8434f' : v === 'h' ? '#ff7a7a' : '#22305a'}"/>` +
+          (v === 'o' ? `<circle cx="${c * 12 + 5}" cy="${r * 12 + 5}" r="1.6" fill="#9097b5"/>` : v === 'h' ? `<circle cx="${c * 12 + 5}" cy="${r * 12 + 5}" r="2" fill="#f4f0e6"/>` :
+           v === 'x' ? `<path d="M${c * 12 + 2.5} ${r * 12 + 2.5}l5 5m0-5l-5 5" stroke="#0b0f1d" stroke-width="1.6"/>` : '')).join('')).join('')}
+      </g>`
+  },
+  {
+    title: 'Patience',
+    href: 'games/patience/',
+    description: 'Le jeu de cartes en solitaire. Place toutes les cartes par couleur sur les piles finales, de l\'as au roi. Retourne 1 ou 3 cartes à la fois ; ta partie est sauvegardée.',
+    tag: 'Classique',
+    bestKey: 'patience-best-1',
+    bestLabel: n => n + ' coups (1 carte)',
+    thumb: `
+      <rect width="160" height="90" fill="#10162a"/>
+      ${[[40, 0, 0], [62, 1, 0], [84, 2, 1], [106, 3, 2]].map(([x, down, upn]) =>
+        [...Array(down)].map((_, i) => `<rect x="${x}" y="${12 + i * 5}" width="18" height="25" rx="2" fill="#2f3a6b" stroke="#0b0f1d"/>`).join('') +
+        [...Array(upn + 1)].map((_, i) => `<rect x="${x}" y="${12 + down * 5 + i * 9}" width="18" height="25" rx="2" fill="#f4f0e6" stroke="#0b0f1d"/>`).join('')).join('')}
+      <g font-family="Arial, sans-serif" font-weight="700" font-size="7">
+        <text x="42" y="20" fill="#d2403f">K</text><text x="64" y="25" fill="#1d2440">9</text>
+        <text x="86" y="30" fill="#d2403f">Q</text><text x="86" y="39" fill="#1d2440">J</text>
+        <text x="108" y="35" fill="#1d2440">7</text><text x="108" y="44" fill="#d2403f">6</text><text x="108" y="53" fill="#1d2440">5</text>
+      </g>
+      <path d="M49 31c-3.500-2.800-4.500-4.500-4.500-5.800a2.200 2.200 0 0 1 4.500-.7 2.200 2.200 0 0 1 4.500.7c0 1.300-1 3-4.500 5.800z" fill="#d2403f"/>
+      <path d="M115 62.500 118.500 67 115 71.500 111.500 67z" fill="#1d2440" transform="translate(0 -1)"/>`
+  }
+];
+
+function readBest(key){
+  try { return +localStorage.getItem(key) || 0 } catch(e) { return 0 }
+}
+
+const list = document.getElementById('games');
+for (const g of GAMES) {
+  const best = g.bestKey ? readBest(g.bestKey) : 0;
+  const li = document.createElement('li');
+  li.dataset.tag = g.tag || '';
+  li.innerHTML = `
+    <a class="card" href="${g.href}?v=${SITE_VERSION}">
+      <svg class="thumb" viewBox="0 0 160 90" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${g.thumb}</svg>
+      <div class="body">
+        <h2></h2>
+        <span class="tag"></span>
+      </div>
+    </a>`;
+  li.querySelector('a').title = g.description;
+  li.querySelector('h2').textContent = g.title;
+  const tag = li.querySelector('.tag');
+  if (best > 0) {
+    tag.classList.add('best');
+    tag.textContent = 'Record: ' + (g.bestLabel ? g.bestLabel(best) : best);
+  } else {
+    tag.textContent = g.tag || '';
+  }
+  list.appendChild(li);
+}
+
+// boutons de filtre : Tous, puis chaque type (le plus fréquent d'abord). Le choix est conservé.
+const count = {};
+for (const g of GAMES) if (g.tag) count[g.tag] = (count[g.tag] || 0) + 1;
+const tags = Object.keys(count).sort((a, b) => count[b] - count[a]);
+const filters = document.getElementById('filters');
+function show(tag) {
+  if (tag && !count[tag]) tag = '';
+  for (const li of list.children) li.hidden = !!tag && li.dataset.tag !== tag;
+  for (const b of filters.children) b.setAttribute('aria-pressed', b.dataset.tag === tag);
+  try { localStorage.setItem('games-filter', tag) } catch(e) {}
+}
+for (const t of ['', ...tags]) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.dataset.tag = t; b.textContent = t || 'Tous';
+  b.addEventListener('click', () => show(t));
+  filters.appendChild(b);
+}
+let saved = ''; try { saved = localStorage.getItem('games-filter') || '' } catch(e) {}
+show(saved);
+</script>
+</body>
+</html>

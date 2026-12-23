@@ -1,0 +1,550 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Réseau</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;500;600&display=swap">
+<style>
+/* Mise en page : titre et temps en haut, progression, plateau au milieu, boutons en bas, panneaux par-dessus */
+:root{
+  --bg:#141a2e; --bg-deep:#0b0f1d; --fg:#f4f0e6; --muted:#9097b5; --accent:#ffb347; --panel:#1d2440;
+  --off:#4b557a; --tile:#191f37; --tile-on:#222a49; --line:#232b4a;
+  --display:'Bungee', Impact, 'Arial Black', sans-serif;
+  --body:'Outfit', system-ui, -apple-system, sans-serif;
+  --cell:40px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--fg);margin:0;overflow:hidden;font-family:var(--body);
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button{font-family:inherit;color:inherit}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;gap:12px;
+  padding:calc(env(safe-area-inset-top,0px) + 14px) 16px calc(env(safe-area-inset-bottom,0px) + 16px)}
+#wrap > *{width:100%;max-width:560px}
+.top{display:flex;align-items:center;gap:10px}
+.home,.sndbtn{flex:none}
+.home{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;background:var(--panel);color:var(--fg);text-decoration:none}
+.home:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+/* le bouton retour reste au-dessus des fenêtres, pour toujours pouvoir revenir à la liste */
+.home{position:relative;z-index:5}
+.title{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px;background:none;border:0;padding:4px 0;text-align:left;cursor:pointer}
+.title b{font-family:var(--display);font-weight:400;font-size:22px;line-height:1;letter-spacing:.5px}
+.title span{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:4px}
+.clock{height:44px;padding:0 14px;border-radius:14px;background:var(--panel);display:flex;align-items:center;gap:8px;
+  font-family:var(--display);font-size:16px;font-variant-numeric:tabular-nums}
+.top .sndbtn{width:44px;height:44px;border-radius:14px;background:var(--panel)}
+.status{padding:12px 16px;border-radius:16px;background:var(--panel);display:flex;flex-direction:column;gap:9px}
+.status .row{display:flex;align-items:baseline;justify-content:space-between}
+.status .row span{font-size:14px;font-weight:500;color:var(--muted)}
+.status .row b{font-family:var(--display);font-weight:400;font-size:18px}
+.status .row b i{font-style:normal;color:var(--accent)}
+.status .row b small{font-size:inherit;color:var(--muted)}
+.meter{height:8px;border-radius:99px;background:#10152a;overflow:hidden}
+.meter div{height:100%;width:0;border-radius:99px;background:var(--accent);transition:width .25s}
+.stage{flex:1 1 0;min-height:0;display:grid;place-items:center}
+#board{display:grid;gap:3px;padding:10px;border-radius:20px;background:var(--bg-deep);border:1px solid var(--line);touch-action:none}
+/* une tuile : tuyau (tourne), et éventuellement un ordinateur ou le serveur par-dessus (ne tourne pas) */
+.t{position:relative;width:var(--cell);height:var(--cell);padding:0;border:0;border-radius:calc(var(--cell) * .22);
+  background:var(--tile);color:var(--off);cursor:pointer;transition:background .2s}
+.t:focus-visible{outline:3px solid var(--fg);outline-offset:1px;z-index:2}
+.t.on{background:var(--tile-on);color:var(--accent)}
+.t svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.t .p{transition:transform .14s ease-out}
+.t .p path{fill:none;stroke:currentColor;stroke-width:7}
+.t .p circle{fill:currentColor}
+.t.on .p{filter:drop-shadow(0 0 4px rgba(255,179,71,.6))}
+.mon{fill:var(--bg);stroke:currentColor;stroke-width:3}
+.scr{fill:#2b3352;transition:fill .2s}
+.t.on .scr{fill:var(--accent)}
+.srv{fill:var(--accent)}
+.srvl{fill:none;stroke:var(--bg);stroke-width:2.6;stroke-linecap:round}
+/* tuile verrouillée : bord et petit cadenas dans le coin */
+.t.lock{box-shadow:inset 0 0 0 2px #46507a}
+.t.lock::after{content:'';position:absolute;right:calc(var(--cell) * .08);top:calc(var(--cell) * .08);width:calc(var(--cell) * .14);height:calc(var(--cell) * .14);
+  border-radius:2px;background:var(--muted)}
+.t.on.lock::after{background:var(--accent)}
+/* verrouillée par un indice : petit point bleu rond, et brève lueur */
+.t.hint::after{border-radius:99px;background:#6cb6ff!important}
+.t.flash{animation:flash .8s ease-out}
+@keyframes flash{30%{background:#2d4a78}}
+.clock.plus{animation:plus .9s ease-out}
+@keyframes plus{30%{background:#5a2f3a}}
+.done .t.on{animation:glow .7s ease-out}
+@keyframes glow{50%{background:#3a3550}}
+.bar{display:flex;align-items:center;gap:10px}
+.bar button{flex:1;min-width:0;height:56px;border:0;border-radius:16px;background:var(--panel);font-size:13px;font-weight:600;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer}
+.bar button[hidden]{display:none}
+.bar button b{font-weight:600}
+#hint b i{font-style:normal;color:var(--accent)}
+.bar button:disabled{opacity:.45;cursor:default}
+.moves{flex:none;width:68px;height:56px;border-radius:16px;border:1px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.moves b{font-family:var(--display);font-weight:400;font-size:17px;line-height:1}
+.moves span{font-size:11px;color:var(--muted);margin-top:3px}
+button:focus-visible{outline:3px solid var(--fg);outline-offset:3px}
+
+.overlay{position:fixed;inset:0;display:grid;place-items:center;padding:16px;background:rgba(11,15,29,.7);max-width:none!important;overflow:auto}
+.overlay[hidden]{display:none}
+.panel{background:var(--panel);border-radius:28px;padding:24px 20px 20px;max-width:380px;width:100%;
+  display:flex;flex-direction:column;align-items:stretch;gap:14px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.panel h1{font-family:var(--display);font-weight:400;font-size:38px;line-height:1;margin:0;letter-spacing:1px}
+.panel h2{font-family:var(--display);font-weight:400;font-size:28px;line-height:1;margin:0}
+.panel p{margin:0;color:var(--muted);font-size:15px;line-height:1.45}
+.logo{align-self:center;width:120px;height:120px}
+.ver{font-size:12px;color:var(--muted);letter-spacing:.08em}
+.levels{display:flex;flex-direction:column;gap:8px}
+.levels button{min-height:58px;padding:8px 14px;border-radius:16px;border:2px solid transparent;background:var(--bg);
+  display:flex;align-items:center;gap:12px;text-align:left;cursor:pointer}
+.levels .dot{width:18px;height:18px;flex:none;border-radius:99px;border:2px solid var(--off);display:grid;place-items:center}
+.levels .dot::after{content:'';width:8px;height:8px;border-radius:99px}
+.levels .nm{flex:1;display:flex;flex-direction:column;gap:1px}
+.levels .nm b{font-size:16px;font-weight:600}
+.levels .nm span,.levels .rec span{font-size:13px;color:var(--muted)}
+.levels .rec{display:flex;flex-direction:column;align-items:flex-end;gap:1px}
+.levels .rec span{font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.levels .rec b{font-family:var(--display);font-weight:400;font-size:14px}
+.levels button[aria-checked="true"]{border-color:var(--accent);background:var(--tile-on)}
+.levels button[aria-checked="true"] .dot{border-color:var(--accent)}
+.levels button[aria-checked="true"] .dot::after{background:var(--accent)}
+.go{font-family:var(--display);font-size:20px;letter-spacing:1px;color:var(--bg);background:var(--accent);border:0;border-radius:18px;
+  height:58px;cursor:pointer;box-shadow:0 5px 0 #b86e14}
+.go:active{transform:translateY(4px);box-shadow:0 1px 0 #b86e14}
+.panel > button.link{font-size:15px;font-weight:600;background:none;border:0;padding:10px;cursor:pointer}
+.panel > button.link[hidden]{display:none}
+#over{place-items:end center}
+.check{align-self:center;width:64px;height:64px;border-radius:22px;background:var(--accent);display:grid;place-items:center;box-shadow:0 0 32px rgba(255,179,71,.4)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stats div{padding:12px 6px;border-radius:16px;background:var(--bg);display:flex;flex-direction:column;align-items:center;gap:4px;border:2px solid transparent}
+.stats span{font-size:12px;color:var(--muted)}
+.stats b{font-family:var(--display);font-weight:400;font-size:18px}
+.stats .new{border-color:var(--accent)}
+.stats .new span{color:var(--accent);font-weight:600}
+
+/* si un panneau ne tient pas à l'écran, squeeze() le rend plus compact (.tight) et si besoin encore plus (.tighter) ;
+   les jeux bloquent le défilement, donc tout doit tenir */
+.tight .panel{gap:10px;padding:18px 16px 16px}
+.tight .logo{width:64px;height:64px}
+.tight .panel h1{font-size:30px}
+.tight .panel h2{font-size:24px}
+.tight .panel p{font-size:14px;line-height:1.35}
+.tight .levels{gap:6px}
+.tight .levels button{min-height:46px;padding:5px 12px}
+.tight .levels .nm b{font-size:15px}
+.tight .go{height:50px;font-size:18px}
+.tight .check{width:48px;height:48px;border-radius:16px}
+.tight .stats div{padding:8px 4px}
+.tighter .logo,.tighter .check{display:none}
+.tighter .panel > button.link{padding:6px}
+@media (max-height:360px){
+  .overlay.tighter{padding:10px}
+  .tighter .panel{gap:8px;padding:12px 14px}
+  .tighter .panel h1{font-size:24px}
+  .tighter .panel p{font-size:13px}
+  .tighter .levels button{min-height:40px}
+  .tighter .go{height:44px}
+}
+@media (max-width:360px){
+  .tighter .panel p{font-size:13px}
+}
+/* en paysage sur un téléphone : plateau à gauche, titre, progression et boutons à droite */
+@media (orientation:landscape) and (max-height:520px){
+  #wrap{display:grid;grid-template-columns:minmax(0,1fr) 250px;grid-template-rows:auto auto 1fr auto;
+    grid-template-areas:"stage top" "stage status" "stage ." "stage bar";column-gap:16px;row-gap:10px;
+    padding:calc(env(safe-area-inset-top,0px) + 10px) calc(env(safe-area-inset-right,0px) + 16px) calc(env(safe-area-inset-bottom,0px) + 10px) calc(env(safe-area-inset-left,0px) + 16px)}
+  #wrap > *{max-width:none}
+  .top{grid-area:top}.status{grid-area:status}.stage{grid-area:stage;height:100%}.bar{grid-area:bar;flex-wrap:wrap}
+  .title b,.clock svg{display:none}
+  .clock{padding:0 10px}
+  .bar button{flex:1 1 40%;height:48px}
+  .moves{flex:1 1 100%;height:40px;flex-direction:row;gap:6px;order:-1}
+  .moves span{margin-top:0}
+  .overlay .panel{max-width:560px}
+  /* écran de début en deux colonnes : explication et bouton à gauche, difficultés à droite */
+  #start .panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:16px;max-width:680px;align-content:center}
+  #start .panel > *{grid-column:1}
+  #start .levels{grid-column:2;grid-row:1 / span 7;align-self:center}
+}
+</style>
+</head><body>
+
+<div id="wrap">
+  <div class="top">
+    <a class="home" href="../../" aria-label="Retour à tous les jeux">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+    </a>
+    <button class="title" id="menu" aria-label="Menu : choisir une autre difficulté">
+      <b>RÉSEAU</b>
+      <span id="lvl">Expert</span>
+    </button>
+    <div class="clock" aria-label="Temps">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9097b5" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg>
+      <span id="time">0:00</span>
+    </div>
+    <button class="sndbtn" aria-label="Activer ou couper le son"></button>
+  </div>
+
+  <div class="status">
+    <div class="row"><span>Ordinateurs en ligne</span><b><i id="lit">0</i><small> / <span id="total">0</span></small></b></div>
+    <div class="meter"><div id="meter"></div></div>
+  </div>
+
+  <div class="stage" id="stage"><div id="board" role="grid" aria-label="Plateau de jeu"></div></div>
+
+  <div class="bar">
+    <button id="undo" disabled>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg>
+      <b>Annuler</b>
+    </button>
+    <button id="hint">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 00-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0012 3z"/></svg>
+      <b>Indice <i id="hintn">3</i></b>
+    </button>
+    <div class="moves"><b id="moves">0</b><span>coups</span></div>
+    <button id="restart">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 10-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+      <b>Nouveau</b>
+    </button>
+  </div>
+
+  <div class="overlay" id="start">
+    <div class="panel">
+      <svg class="logo" viewBox="0 0 176 176" aria-hidden="true">
+        <rect width="56" height="56" rx="14" fill="#141a2e"/><rect x="60" width="56" height="56" rx="14" fill="#141a2e"/><rect x="120" width="56" height="56" rx="14" fill="#141a2e"/>
+        <rect y="60" width="56" height="56" rx="14" fill="#141a2e"/><rect x="60" y="60" width="56" height="56" rx="14" fill="#222a49"/><rect x="120" y="60" width="56" height="56" rx="14" fill="#141a2e"/>
+        <rect y="120" width="56" height="56" rx="14" fill="#141a2e"/><rect x="60" y="120" width="56" height="56" rx="14" fill="#141a2e"/><rect x="120" y="120" width="56" height="56" rx="14" fill="#141a2e"/>
+        <g stroke="#ffb347" stroke-width="9" stroke-linecap="round" fill="none" style="filter:drop-shadow(0 0 6px rgba(255,179,71,.6))">
+          <path d="M88 88H28V28"/><path d="M88 88V148H148"/><path d="M88 88H148V28"/>
+        </g>
+        <path d="M28 148V120" stroke="#4b557a" stroke-width="9" stroke-linecap="round"/>
+        <rect x="72" y="72" width="32" height="32" rx="10" fill="#ffb347"/>
+        <path d="M80 82h16M80 88h16M80 94h16" stroke="#141a2e" stroke-width="2.8" stroke-linecap="round"/>
+        <g fill="#141a2e" stroke="#ffb347" stroke-width="3.5"><rect x="15" y="16" width="26" height="20" rx="5"/><rect x="135" y="16" width="26" height="20" rx="5"/><rect x="135" y="136" width="26" height="20" rx="5"/></g>
+        <g fill="#ffb347"><rect x="20" y="21" width="16" height="10" rx="2"/><rect x="140" y="21" width="16" height="10" rx="2"/><rect x="140" y="141" width="16" height="10" rx="2"/></g>
+        <rect x="15" y="136" width="26" height="20" rx="5" fill="#141a2e" stroke="#4b557a" stroke-width="3.5"/>
+        <rect x="20" y="141" width="16" height="10" rx="2" fill="#2b3352"/>
+      </svg>
+      <h1>RÉSEAU</h1>
+      <p>Tourne les tuyaux pour relier chaque ordinateur au serveur. Touche une tuile pour la tourner, appuie longtemps (ou clic droit) pour la verrouiller. Un indice corrige une tuile, mais coûte 30 secondes.</p>
+      <div class="levels" id="levels" role="radiogroup" aria-label="Difficulté"></div>
+      <button class="go" id="go">JOUER</button>
+      <button class="link" id="resume" hidden>Continuer</button>
+      <div class="ver">Version <span id="ver"></span></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="over" hidden>
+    <div class="panel">
+      <div class="check"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#141a2e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <h2>TOUT EST EN LIGNE !</h2>
+      <p id="overmsg">ordinateurs reliés au serveur</p>
+      <div class="stats">
+        <div><span>Temps</span><b id="ftime">0:00</b></div>
+        <div><span>Coups</span><b id="fmoves">0</b></div>
+        <div id="frecbox"><span id="freclabel">Record</span><b id="frec">–</b></div>
+      </div>
+      <button class="go" id="again">PUZZLE SUIVANT</button>
+      <button class="link" id="change">Autre difficulté</button>
+    </div>
+  </div>
+</div>
+
+<script src="../../version.js?v=1.0"></script>
+<script>
+const $=id=>document.getElementById(id);
+try{$('ver').textContent=SITE_VERSION}catch(e){}
+
+/* difficulté : colonnes × lignes (écran vertical) ; en expert, les bords rejoignent le côté opposé */
+const LEVELS={
+  makkelijk:{cols:5,rows:5, wrap:false,hints:3,name:'Facile',info:'5 × 5'},
+  normaal:  {cols:7,rows:9, wrap:false,hints:3,name:'Normal',  info:'7 × 9'},
+  moeilijk: {cols:8,rows:12,wrap:false,hints:2,name:'Difficile', info:'8 × 12'},
+  expert:   {cols:8,rows:12,wrap:true, hints:0,name:'Expert',   info:'8 × 12 · bords reliés'},
+};
+const PENALTY=30;   // secondes en plus par indice
+const bestKey=l=>'netwerk-best-'+l;
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+
+let level='makkelijk'; try{const l=localStorage.getItem('netwerk-level');if(LEVELS[l])level=l}catch(e){}
+let picked=level;
+let cols,rows,wrap,server,sol,rot,locked,hinted,hintsLeft,hintsUsed,cells,history,moves,state='start',t0=0,elapsed=0,timer=null,overTimer=null,best=0;
+
+function readBest(l){try{return +localStorage.getItem(bestKey(l))||0}catch(e){return 0}}
+
+/* son : petit bip, ne démarre qu'après le premier toucher */
+let ac=null;
+function beep(f,d=0.09,type='triangle',v=0.12){
+  if(window.SITE_SOUND&&!SITE_SOUND.on)return;   // son coupé
+  try{ if(!ac) ac=new (window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;
+    g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+d);
+    o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}
+}
+
+/* directions : 0 haut, 1 droite, 2 bas, 3 gauche ; une tuile est un masque de bits de ses sorties */
+const DX=[0,1,0,-1],DY=[-1,0,1,0];
+const turn=v=>((v<<1)|(v>>3))&15;                       // un quart de tour dans le sens des aiguilles d'une montre
+const turned=(v,r)=>{r&=3;while(r--)v=turn(v);return v};
+const deg=v=>(v&1)+(v>>1&1)+(v>>2&1)+(v>>3&1);
+const mask=i=>turned(sol[i],rot[i]);
+function nbr(i,d){
+  let x=i%cols+DX[d],y=Math.floor(i/cols)+DY[d];
+  if(wrap){x=(x+cols)%cols;y=(y+rows)%rows;}
+  else if(x<0||y<0||x>=cols||y>=rows)return -1;
+  return y*cols+x;
+}
+
+// sur un écran large, on tourne le plateau d'un quart de tour
+function dims(){
+  const L=LEVELS[level], wide=innerWidth>innerHeight;
+  return wide?[L.rows,L.cols]:[L.cols,L.rows];
+}
+
+// un arbre aléatoire sur toutes les cases depuis le serveur ; de préférence sans croisements (au plus trois sorties)
+function generate(){
+  const n=cols*rows;
+  server=Math.floor(rows/2)*cols+Math.floor((cols-1)/2);
+  sol=new Array(n).fill(0);
+  const seen=new Array(n).fill(false);seen[server]=true;
+  let count=1,front=[],spare=[];
+  const add=i=>{for(let d=0;d<4;d++){const j=nbr(i,d);if(j>=0&&!seen[j])front.push([i,d]);}};
+  add(server);
+  for(let lim=3;lim<=4&&count<n;lim++){
+    front=front.concat(spare);spare=[];
+    while(front.length&&count<n){
+      const k=Math.floor(Math.random()*front.length),e=front[k];
+      front[k]=front[front.length-1];front.pop();
+      const [i,d]=e,j=nbr(i,d);
+      if(seen[j])continue;
+      if(deg(sol[i])>=lim){spare.push(e);continue;}
+      sol[i]|=1<<d;sol[j]|=1<<(d+2)%4;seen[j]=true;count++;add(j);
+    }
+  }
+  // mélanger les orientations, mais jamais déjà résolu
+  do{rot=sol.map(()=>Math.floor(Math.random()*4));}while(online().all);
+}
+
+// quelles tuiles sont reliées au serveur, et combien d'ordinateurs parmi elles
+function online(){
+  const on=new Array(sol.length).fill(false),q=[server];on[server]=true;
+  while(q.length){
+    const i=q.pop(),m=mask(i);
+    for(let d=0;d<4;d++){
+      if(!(m>>d&1))continue;
+      const j=nbr(i,d);
+      if(j>=0&&!on[j]&&(mask(j)>>(d+2)%4&1)){on[j]=true;q.push(j);}
+    }
+  }
+  let total=0,lit=0;
+  sol.forEach((v,i)=>{if(i!==server&&deg(v)===1){total++;if(on[i])lit++;}});
+  return {on,total,lit,all:lit===total};
+}
+
+// le tuyau dépasse légèrement du bord, pour rejoindre la tuile voisine par-dessus l'espace entre elles
+const SEG=['M21 21V-1.6','M21 21H43.6','M21 21V43.6','M21 21H-1.6'];
+function tileHTML(i){
+  const v=sol[i];let d='';
+  for(let k=0;k<4;k++)if(v>>k&1)d+=SEG[k];
+  let h=`<svg class="p" viewBox="0 0 42 42" aria-hidden="true"><path d="${d}"/><circle cx="21" cy="21" r="3.5"/></svg>`;
+  if(i===server)h+='<svg viewBox="0 0 42 42" aria-hidden="true"><rect class="srv" x="7" y="7" width="28" height="28" rx="9"/><path class="srvl" d="M14 15.5h14M14 21h14M14 26.5h14"/></svg>';
+  else if(deg(v)===1)h+='<svg viewBox="0 0 42 42" aria-hidden="true"><rect class="mon" x="10" y="11" width="22" height="18" rx="4.5"/><rect class="scr" x="14.5" y="15.5" width="13" height="9" rx="2"/></svg>';
+  return h;
+}
+const kind=i=>i===server?'Serveur':deg(sol[i])===1?'Ordinateur':'Tuyau';
+
+function fit(){
+  if(!cols)return;
+  const st=$('stage'),gap=3,pad=22;
+  const availW=Math.min(st.clientWidth,620)-pad, availH=st.clientHeight-pad;
+  const size=Math.floor(Math.min((availW-(cols-1)*gap)/cols,(availH-(rows-1)*gap)/rows,72));
+  document.documentElement.style.setProperty('--cell',Math.max(22,size)+'px');
+  $('board').style.gridTemplateColumns=`repeat(${cols},var(--cell))`;
+}
+addEventListener('resize',()=>{fit();squeeze();});
+
+// un panneau ouvert qui ne tient pas devient plus compact étape par étape
+function squeeze(){
+  document.querySelectorAll('.overlay:not([hidden])').forEach(o=>{
+    // pas scrollHeight : un panneau centré trop haut dépasse aussi en haut, et cela n'y est pas compté
+    const cs=getComputedStyle(o),room=()=>o.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+    o.classList.remove('tight','tighter');
+    for(const c of['tight','tighter'])if(o.querySelector('.panel').offsetHeight>room())o.classList.add(c);
+  });
+}
+try{document.fonts.ready.then(squeeze)}catch(e){}
+
+function reset(){
+  [cols,rows]=dims();wrap=LEVELS[level].wrap;
+  clearTimeout(overTimer);clearInterval(timer);timer=null;elapsed=0;moves=0;history=[];state='ready';
+  generate();locked=sol.map(()=>false);hinted=sol.map(()=>false);
+  hintsLeft=LEVELS[level].hints;hintsUsed=0;$('hint').hidden=!hintsLeft;
+  const b=$('board');b.innerHTML='';b.classList.remove('done');cells=[];
+  for(let i=0;i<sol.length;i++){
+    const t=document.createElement('button');t.type='button';t.className='t';t.dataset.i=i;t.setAttribute('role','gridcell');
+    t.innerHTML=tileHTML(i);b.appendChild(t);cells.push(t);
+  }
+  $('lvl').textContent=LEVELS[level].name+' · '+cols+' × '+rows;
+  $('time').textContent='0:00';
+  fit();draw();
+}
+
+function draw(){
+  const o=online();
+  cells.forEach((t,i)=>{
+    t.classList.toggle('on',o.on[i]);t.classList.toggle('lock',locked[i]);t.classList.toggle('hint',hinted[i]);
+    t.querySelector('.p').style.transform=`rotate(${rot[i]*90}deg)`;
+    t.setAttribute('aria-label',kind(i)+', ligne '+(Math.floor(i/cols)+1)+' colonne '+(i%cols+1)+(o.on[i]?', reliée':'')+(hinted[i]?', verrouillée par un indice':locked[i]?', verrouillée':''));
+  });
+  $('lit').textContent=o.lit;$('total').textContent=o.total;
+  $('meter').style.width=(o.total?o.lit/o.total*100:0)+'%';
+  $('moves').textContent=moves;
+  $('undo').disabled=!history.length||state!=='play';
+  $('hintn').textContent=hintsLeft;$('hint').disabled=!hintsLeft||state==='over';
+  $('hint').setAttribute('aria-label','Indice, encore '+hintsLeft+', coûte '+PENALTY+' secondes');
+  return o;
+}
+
+// le temps affiché est le temps de jeu plus la pénalité des indices
+const total=()=>elapsed+hintsUsed*PENALTY;
+function tick(){elapsed=Math.floor((performance.now()-t0)/1000);$('time').textContent=fmt(total());}
+function run(){t0=performance.now()-elapsed*1000;clearInterval(timer);timer=setInterval(tick,250);}
+
+function spin(i){
+  if(state!=='ready'&&state!=='play')return;
+  if(locked[i]){beep(180,0.06,'square',0.05);return;}
+  if(state==='ready'){state='play';run();}
+  rot[i]++;moves++;history.push(i);
+  const before=+$('lit').textContent,o=draw();
+  beep(o.lit>before?660:420,0.04);
+  if(o.all)win();
+}
+
+function toggleLock(i){
+  if(state!=='ready'&&state!=='play')return;
+  if(hinted[i]){beep(180,0.06,'square',0.05);return;}
+  locked[i]=!locked[i];draw();beep(locked[i]?760:380,0.05);
+  try{navigator.vibrate&&navigator.vibrate(15)}catch(e){}
+}
+
+function undo(){
+  if(state!=='play'||!history.length)return;
+  const i=history.pop();rot[i]--;moves--;draw();beep(340,0.04);
+}
+
+// indice : d'abord une tuile qu'on a mal verrouillée, puis une tuile mal orientée vers laquelle pointe la partie éclairée,
+// sinon une tuile mal orientée au hasard. Elle se met dans la position de la solution et reste verrouillée.
+function hint(){
+  if((state!=='ready'&&state!=='play')||!hintsLeft)return;
+  const wrong=[],on=online().on;
+  sol.forEach((v,i)=>{if(mask(i)!==v)wrong.push(i)});
+  const near=wrong.filter(i=>[0,1,2,3].some(d=>sol[i]>>d&1&&on[nbr(i,d)]));
+  // le mieux : la partie éclairée pointe déjà vers cette tuile, donc bien l'orienter en allume tout de suite davantage
+  const grows=near.filter(i=>[0,1,2,3].some(d=>{const j=nbr(i,d);return sol[i]>>d&1&&on[j]&&mask(j)>>(d+2)%4&1}));
+  const pool=[wrong.filter(i=>locked[i]),wrong.filter(i=>i===server),grows,near,wrong].find(a=>a.length);
+  if(!pool)return;
+  const i=pool[Math.floor(Math.random()*pool.length)];
+  while(mask(i)!==sol[i])rot[i]++;
+  locked[i]=hinted[i]=true;history=history.filter(j=>j!==i);
+  hintsLeft--;hintsUsed++;
+  if(state==='ready'){state='play';run();}
+  tick();
+  const c=$('time').parentNode;c.classList.remove('plus');void c.offsetWidth;c.classList.add('plus');
+  cells[i].classList.remove('flash');void cells[i].offsetWidth;cells[i].classList.add('flash');
+  beep(880,0.08);
+  if(draw().all)win();
+}
+
+function win(){
+  state='over';clearInterval(timer);timer=null;tick();
+  $('board').classList.add('done');$('undo').disabled=true;
+  [523,659,784,1047].forEach((f,k)=>setTimeout(()=>beep(f,0.12),k*110));
+  const score=total(),rec=!best||score<best;
+  if(rec){best=score;try{localStorage.setItem(bestKey(level),best)}catch(e){}}
+  $('overmsg').textContent=$('total').textContent+' ordinateurs reliés au serveur · '+LEVELS[level].name+
+    (hintsUsed?' · '+hintsUsed+(hintsUsed===1?' indice':' indices')+' (+'+hintsUsed*PENALTY+' s)':'');
+  $('ftime').textContent=fmt(score);$('fmoves').textContent=moves;
+  $('frecbox').classList.toggle('new',rec);
+  $('freclabel').textContent=rec?'Nouveau record':'Record';
+  $('frec').textContent=fmt(best);
+  overTimer=setTimeout(()=>{$('over').hidden=false;squeeze();$('again').focus();},900);
+}
+
+// liste de choix avec les difficultés et leur record
+function drawLevels(){
+  const box=$('levels');box.innerHTML='';
+  for(const [id,L] of Object.entries(LEVELS)){
+    const b=document.createElement('button');b.type='button';b.setAttribute('role','radio');
+    b.setAttribute('aria-checked',id===picked);
+    const r=readBest(id);
+    b.innerHTML=`<span class="dot"></span><span class="nm"><b></b><span></span></span><span class="rec"><span>Record</span><b>${r?fmt(r):'–'}</b></span>`;
+    b.querySelector('.nm b').textContent=L.name;b.querySelector('.nm span').textContent=L.info+' · '+(L.hints?L.hints+' indices':'sans indice');
+    b.addEventListener('click',()=>{picked=id;drawLevels();});
+    box.appendChild(b);
+  }
+}
+
+function openMenu(){
+  if(state==='play'){clearInterval(timer);timer=null;tick();}
+  picked=level;drawLevels();
+  $('resume').hidden=state!=='play';
+  $('over').hidden=true;$('start').hidden=false;squeeze();$('go').focus();
+}
+function start(){
+  level=picked;try{localStorage.setItem('netwerk-level',level)}catch(e){}
+  best=readBest(level);
+  $('start').hidden=true;$('over').hidden=true;reset();
+}
+
+// touchers et appuis longs
+let press=null;
+const board=$('board');
+// empêcher Safari de réagir aux contacts sur le plateau (pas de zoom au double toucher, pas de menu à l'appui long).
+// Le jeu utilise les événements pointer, qui continuent de fonctionner.
+board.addEventListener('touchstart',e=>e.preventDefault(),{passive:false});
+board.addEventListener('dblclick',e=>e.preventDefault());
+board.addEventListener('pointerdown',e=>{
+  const t=e.target.closest('.t');if(!t||e.button===2)return;
+  const i=+t.dataset.i;
+  press={i,x:e.clientX,y:e.clientY,long:false,
+    t:setTimeout(()=>{if(press&&press.i===i){press.long=true;toggleLock(i);}},380)};
+});
+board.addEventListener('pointermove',e=>{
+  if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)>12){clearTimeout(press.t);press=null;}
+});
+board.addEventListener('pointerup',()=>{
+  if(!press)return;clearTimeout(press.t);
+  const p=press;press=null;
+  if(!p.long)spin(p.i);
+});
+board.addEventListener('pointercancel',()=>{if(press){clearTimeout(press.t);press=null;}});
+board.addEventListener('contextmenu',e=>{
+  e.preventDefault();
+  const t=e.target.closest('.t');
+  if(t&&e.pointerType!=='touch'&&!(press&&press.long))toggleLock(+t.dataset.i);
+});
+// clavier : Entrée ou espace tourne, L verrouille, les flèches déplacent le focus
+board.addEventListener('keydown',e=>{
+  const t=e.target.closest('.t');if(!t)return;
+  const i=+t.dataset.i;
+  if(e.key==='Enter'||e.key===' '){e.preventDefault();spin(i);}
+  else if(e.key==='l'||e.key==='L'){e.preventDefault();toggleLock(i);}
+  else{
+    const d={ArrowUp:0,ArrowRight:1,ArrowDown:2,ArrowLeft:3}[e.key];
+    if(d===undefined)return;
+    e.preventDefault();const j=nbr(i,d);if(j>=0)cells[j].focus();
+  }
+});
+
+$('undo').addEventListener('click',undo);
+$('hint').addEventListener('click',hint);
+$('restart').addEventListener('click',()=>{$('over').hidden=true;best=readBest(level);reset();});
+$('menu').addEventListener('click',openMenu);
+$('go').addEventListener('click',start);
+$('resume').addEventListener('click',()=>{$('start').hidden=true;if(state==='play')run();});
+$('again').addEventListener('click',()=>{picked=level;start();});
+$('change').addEventListener('click',openMenu);
+
+best=readBest(level);drawLevels();reset();squeeze();
+</script>
+
+</body></html>
